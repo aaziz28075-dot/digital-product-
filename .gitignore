@@ -1,0 +1,6 @@
+/private/config.php
+/private/products/*
+/private/shots/*
+/private/media/*
+/private/samples/*
+*.log

@@ -1,0 +1,12 @@
+Options -Indexes
+<FilesMatch "^(lib\.php|config\.php)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set X-Frame-Options "DENY"
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+<IfModule mod_php.c>
+  php_flag display_errors Off
+</IfModule>
