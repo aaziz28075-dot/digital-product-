@@ -8,9 +8,9 @@ function learnly_config(): array {
     $cands = [];
     $env = getenv('LEARNLY_CONFIG');
     if ($env) $cands[] = $env;
+    $cands[] = __DIR__ . '/private/config.php';
     $cands[] = dirname(__DIR__, 4) . '/learnly-private/config.php';
     $cands[] = dirname(__DIR__, 3) . '/learnly-private/config.php';
-    $cands[] = __DIR__ . '/private/config.php';
     $cands[] = __DIR__ . '/config.php';
     foreach ($cands as $f) {
         if (is_file($f)) {
