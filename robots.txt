@@ -5,3 +5,5 @@ Disallow: /api.php
 Disallow: /download.php
 Disallow: /media.php
 Disallow: /private
+
+Sitemap: https://something.yourstore247.com/sitemap.xml

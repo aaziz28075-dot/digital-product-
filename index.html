@@ -3,12 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Learnly</title>
+<title>Learnly — Practical E-books & Templates</title>
+<meta name="description" content="Practical e-books and templates you can use today. Pay once in INR or USD via UPI, Razorpay or PayPal and download instantly. No account needed.">
+<meta name="theme-color" content="#1b1638">
+<link rel="canonical" href="https://something.yourstore247.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Learnly">
+<meta property="og:title" content="Learnly — Practical E-books & Templates">
+<meta property="og:description" content="Small files that save you big hours. Pay once and download. No account needed.">
+<meta property="og:url" content="https://something.yourstore247.com/">
+<meta property="og:image" content="https://something.yourstore247.com/og-image.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Learnly — Practical E-books & Templates">
+<meta name="twitter:description" content="Small files that save you big hours. Pay once and download. No account needed.">
+<meta name="twitter:image" content="https://something.yourstore247.com/og-image.svg">
+<meta name="robots" content="index,follow">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://something.yourstore247.com/#org","name":"Learnly","url":"https://something.yourstore247.com/"},{"@type":"WebSite","@id":"https://something.yourstore247.com/#site","name":"Learnly","url":"https://something.yourstore247.com/","publisher":{"@id":"https://something.yourstore247.com/#org"}}]}</script>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <style>
-:root{color-scheme:light;--bg:#f6f5ff;--card:#fff;--ink:#1b1638;--mute:#5a5575;--line:#e3e0f5;--v:#5b3df5;--mint:#bdeedb;--peach:#ffcdb6}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#110e22;--card:#1c1834;--ink:#f2f0ff;--mute:#b5b0d0;--line:#332d55}}
+:root{color-scheme:light;--bg:#f6f5ff;--card:#fff;--ink:#1b1638;--mute:#474164;--line:#e3e0f5;--v:#5b3df5;--mint:#bdeedb;--peach:#ffcdb6}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#110e22;--card:#1c1834;--ink:#f2f0ff;--mute:#cfc9ec;--line:#332d55}}
 *{box-sizing:border-box;margin:0}
 body{font:16px/1.6 'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 a{color:inherit}
@@ -98,12 +113,14 @@ const label=()=>$("#cur").textContent=region==="INTL"?"International · USD":"In
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";");
 const img=(src,cls,alt)=>src?`<img class="img ${cls}" src="${e(src)}" alt="${e(alt)}">`:`<div class="img ${cls}">${e(alt)}</div>`;
 const card=p=>`<article class="card">${img(p.thumb,"",p.name)}<h3>${e(p.name)}</h3><p>${e(p.desc)}</p><div class="row">${p.soon?"Coming soon":price(p)}<a class="btn" href="#/product/${e(p.slug)}">${p.soon?"Notify me":"View"}</a></div></article>`;
+const setMeta=(t,d)=>{document.title=t;const m=document.querySelector('meta[name="description"]');if(m&&d)m.setAttribute("content",String(d).slice(0,160))};
 async function show(){
  const [,page,slug]=location.hash.split("/"),app=$("#app");
  app.innerHTML="<p>Loading…</p>";
  try{
   const all=await api.products(),p=all.find(x=>x.slug===slug);
-  if(page==="p"){const pg=await api.page(slug);app.innerHTML=pg?`<h2>${e(pg.title)}</h2><div class="box">${pg.html}</div>`:`<h2>404</h2><p>This page was not found.</p><p><a class="btn" href="#/">Back to products</a></p>`;}
+   if(page==="product"&&p)setMeta(p.name+" | Learnly",p.desc);else if(page==="checkout"&&p)setMeta("Checkout | Learnly",p.desc);else if(page==="order")setMeta("Order status | Learnly","Check your Learnly order and download status.");else if(!page)setMeta("Learnly — Practical E-books & Templates","Practical e-books and templates you can use today. Pay once in INR or USD and download instantly.");else if(page!=="p")setMeta("404 | Learnly","Page not found");
+  if(page==="p"){const pg=await api.page(slug);setMeta(pg?pg.title+" | Learnly":"404 | Learnly",pg?pg.html.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim():"Page not found");app.innerHTML=pg?`<h2>${e(pg.title)}</h2><div class="box">${pg.html}</div>`:`<h2>404</h2><p>This page was not found.</p><p><a class="btn" href="#/">Back to products</a></p>`;}
   else if(page==="product"&&p)app.innerHTML=`<div class="two">${img(p.full,"wide",p.name)}<div><h1 style="font-size:36px">${e(p.name)}</h1><p>${e(p.desc)}</p>${p.soon?`<form data-f="notify"><input type="email" name="email" required placeholder="Your email"><button class="btn">Notify me</button></form>`:`${p.sample?`<p style="margin-top:12px"><button type="button" class="btn" data-sample="${e(p.slug)}" style="background:#fff;color:#5b3df5;border:2px solid #5b3df5">Free sample</button></p>`:""}<div class="row">${price(p)}<a class="btn" href="#/checkout/${e(p.slug)}">Buy now</a></div>`}</div></div>`;
   else if(page==="checkout"&&p&&!p.soon){
    const m=(await api.methods(region||"IN")).filter(x=>(x.id==="paypal")===(region==="INTL"));

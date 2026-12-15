@@ -6,6 +6,10 @@ Options -Indexes
   Header set X-Frame-Options "DENY"
   Header set X-Content-Type-Options "nosniff"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
+  Header set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header set Cross-Origin-Opener-Policy "same-origin"
+  Header set Cross-Origin-Resource-Policy "same-origin"
+  Header set Permissions-Policy "camera=(), microphone=(), payment=(), usb=()"
 </IfModule>
 <IfModule mod_php.c>
   php_flag display_errors Off
