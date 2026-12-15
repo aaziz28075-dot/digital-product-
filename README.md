@@ -11,7 +11,7 @@ UPI with UTR verification, expiring download links, and email delivery.
 
 ## Layout
 
-- `index.html` — storefront (hash routing, region popup IN/INTL)
+- `index.html` — storefront (clean URLs: `/contact`, `/product/<slug>`, region popup IN/INTL)
 - `api.php` — public JSON API + payment webhooks (Razorpay / PayPal)
 - `admin/index.php` — admin panel (setup/login/2FA, products, orders, pages, settings)
 - `lib.php` — PDO database, settings, SMTP mail, helpers

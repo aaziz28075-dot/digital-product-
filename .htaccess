@@ -1,4 +1,10 @@
 Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.html [L]
+</IfModule>
 <FilesMatch "^(lib\.php|config\.php)$">
   Require all denied
 </FilesMatch>

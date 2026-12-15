@@ -135,7 +135,7 @@ if ($action === 'order') {
     // PayPal
     $tok = paypal_access_token();
     if (!$tok) { $pdo->prepare("UPDATE orders SET status='failed' WHERE id=?")->execute([$oid]); json_out(['error' => 'gateway'], 502); }
-    $body = ['intent' => 'CAPTURE', 'purchase_units' => [[
+    $body = ['intent' => 'CAPTURE', 'application_context' => ['return_url' => site_base() . '/order/' . $orderNo, 'cancel_url' => site_base() . '/order/' . $orderNo, 'user_action' => 'PAY_NOW'], 'purchase_units' => [[
         'reference_id' => $orderNo,
         'description' => $p['name'],
         'amount' => ['currency_code' => 'USD', 'value' => number_format((float)$price, 2, '.', '')],
