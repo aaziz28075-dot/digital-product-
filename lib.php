@@ -332,7 +332,7 @@ function serve_private_file(string $rel, string $downloadName = '', bool $attach
     readfile($path);
     exit;
 }
-function curl_json(string $method, string $url, ?array $body = null, array $headers = [], ?string $basicUserPass = null): array {
+function curl_json(string $method, string $url, $body = null, array $headers = [], ?string $basicUserPass = null): array {
     $ch = curl_init($url);
     $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => $headers];
     if ($basicUserPass !== null) $opts[CURLOPT_USERPWD] = $basicUserPass;
