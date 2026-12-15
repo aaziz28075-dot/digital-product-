@@ -215,8 +215,9 @@ function csrf_cookie_token(): string {
     return $t;
 }
 function csrf_check(): bool {
-    $c = $_COOKIE['learnly_csrf'] ?? '';
-    $h = $_SERVER['HTTP_X_CSRF'] ?? '';
+    $c = (string)($_COOKIE['learnly_csrf'] ?? '');
+    $h = (string)($_SERVER['HTTP_X_CSRF'] ?? '');
+    if ($h === '') $h = (string)($_POST['csrf'] ?? '');
     return $c !== '' && $h !== '' && hash_equals($c, $h);
 }
 function referer_ok(): bool { return true; } // CSRF double-submit is the check; tokens also in forms.
