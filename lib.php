@@ -262,20 +262,25 @@ function dl_url(array $order): string {
     $sig = hash_hmac('sha256', $order['order_no'] . '|' . $exp, $key);
     return site_base() . '/download.php?order=' . urlencode($order['order_no']) . '&exp=' . $exp . '&sig=' . $sig;
 }
-function send_order_mail(array $order, string $kind): void {
+function send_order_mail(array $order, string $kind, string $access = ''): bool {
     $brand = setting('brand', 'Learnly') ?: 'Learnly';
     $to = $order['buyer_email'];
     $wrap = function ($inner) { return '<div style="font-family:system-ui,sans-serif;max-width:560px;margin:auto;color:#1b1638"><h2 style="color:#5b3df5">' . e(setting('brand', 'Learnly')) . '</h2>' . $inner . '</div>'; };
     if ($kind === 'paid') {
         $url = dl_url($order);
-        send_mail($to, "Your $brand download link", $wrap('<p>Payment confirmed. Thank you!</p><p>Product: <strong>' . e($order['product_name']) . '</strong></p>' . mail_button($url, 'Download file') . '<p style="color:#5a5575;font-size:13px">Link valid until ' . e($order['dl_expires'] ?? '') . '. If the button does not work, copy this link:<br>' . e($url) . '</p>'));
+        return send_mail($to, "Your $brand download link", $wrap('<p>Payment confirmed. Thank you!</p><p>Product: <strong>' . e($order['product_name']) . '</strong></p>' . mail_button($url, 'Download file') . '<p style="color:#5a5575;font-size:13px">Link valid until ' . e($order['dl_expires'] ?? '') . '. If the button does not work, copy this link:<br>' . e($url) . '</p>'));
+    } elseif ($kind === 'awaiting_utr') {
+        $url = site_base() . '/order/' . $order['order_no'] . ($access !== '' ? '?t=' . $access : '');
+        $sent = send_mail($to, "Complete your payment — $brand", $wrap('<p>Order <strong>' . e($order['order_no']) . '</strong> is waiting for payment.</p><p>Product: <strong>' . e($order['product_name']) . '</strong><br>Amount: <strong>' . e($order['amount'] . ' ' . $order['currency']) . '</strong></p>' . ($access !== '' ? mail_button($url, 'Open order & pay') . '<p style="color:#5a5575;font-size:13px">If the button does not work, copy this link:<br>' . e($url) . '</p>' : '<p>Open your order page to pay and submit your UTR.</p>')));
+        return $sent;
     } elseif ($kind === 'utr_received') {
-        send_mail($to, "We received your UTR — $brand", $wrap('<p>Your UTR <strong>' . e($order['utr'] ?? '') . '</strong> was submitted for order <strong>' . e($order['order_no']) . '</strong>.</p><p>We will verify and email your download link. This usually takes a few hours.</p>'));
+        $sent = send_mail($to, "We received your UTR — $brand", $wrap('<p>Your UTR <strong>' . e($order['utr'] ?? '') . '</strong> was submitted for order <strong>' . e($order['order_no']) . '</strong>.</p><p>We will verify and email your download link. This usually takes a few hours.</p>' . ($access !== '' ? '<p>You can check your order anytime: <a href="' . e(site_base() . '/order/' . $order['order_no'] . '?t=' . $access) . '">' . e(site_base() . '/order/' . $order['order_no']) . '</a></p>' : '')));
         $n = setting('notify_email', '') ?: setting('mail_from', '');
         if ($n) send_mail($n, "New UPI UTR to verify", $wrap('<p>Order: <strong>' . e($order['order_no']) . '</strong><br>UTR: ' . e($order['utr'] ?? '') . '<br>Amount: ' . e($order['amount'] . ' ' . $order['currency']) . '<br><a href="' . e(site_base() . '/admin/') . '">Open admin panel</a></p>'));
     } elseif ($kind === 'rejected') {
-        send_mail($to, "Payment could not be verified — $brand", $wrap('<p>We could not verify the UTR for order <strong>' . e($order['order_no']) . '</strong>. If you already paid, please reply to this email with a clear screenshot.</p>'));
+        return send_mail($to, "Payment could not be verified — $brand", $wrap('<p>We could not verify the UTR for order <strong>' . e($order['order_no']) . '</strong>. If you already paid, please reply to this email with a clear screenshot.</p>'));
     }
+    return false;
 }
 function mark_paid(array $order): bool {
     if (($order['status'] ?? '') === 'paid') return true;

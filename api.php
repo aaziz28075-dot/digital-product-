@@ -117,7 +117,9 @@ if ($action === 'order') {
     $oid = (int)$pdo->lastInsertId();
 
     if ($method === 'upi') {
-        json_out(['status' => 'awaiting_utr', 'order_no' => $orderNo, 'access' => $access,
+        $rowO = $pdo->prepare("SELECT * FROM orders WHERE id=?"); $rowO->execute([$oid]);
+        send_order_mail($rowO->fetch(), 'awaiting_utr', $access);
+        json_out(['status' => 'awaiting_utr', 'order_no' => $orderNo, 'access' => $access, 'amount' => $price, 'currency' => $currency,
             'upi' => ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('/media.php?type=qr&order=' . $orderNo . '&t=' . $access) : '')]]);
     }
     if ($method === 'razorpay') {
@@ -173,7 +175,7 @@ if ($action === 'utr') {
     } catch (Throwable $e) { json_out(['error' => 'utr_duplicate'], 409); }
     if ($st->rowCount() === 0) json_out(['error' => 'order_status'], 409);
     $fresh = $pdo->prepare("SELECT * FROM orders WHERE id=?"); $fresh->execute([$o['id']]);
-    send_order_mail($fresh->fetch(), 'utr_received');
+    send_order_mail($fresh->fetch(), 'utr_received', $access);
     json_out(['status' => 'pending', 'order_no' => $orderNo]);
 }
 
@@ -230,6 +232,7 @@ if ($action === 'status') {
     $out = ['status' => $o['status'] === 'paid' ? 'paid' : $o['status'], 'order_no' => $o['order_no'],
         'method' => $o['method'], 'amount' => (float)$o['amount'], 'currency' => $o['currency'], 'product_name' => $o['product_name']];
     if ($o['status'] === 'paid') $out['url'] = dl_url($o);
+    if ($o['status'] === 'awaiting_utr') $out['upi'] = ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('/media.php?type=qr&order=' . $o['order_no'] . '&t=' . $access) : '')];
     json_out($out);
 }
 
