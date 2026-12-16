@@ -94,18 +94,18 @@ details{background:var(--card);border:1px solid var(--line);border-radius:16px;p
 <dialog id="region" aria-labelledby="rt"><h2 id="rt" style="margin:0 0 8px">Where are you buying from?</h2><p>We show prices and payment options for your region.</p><button data-r="IN">India, pay in ₹ INR</button><button data-r="INTL">Outside India, pay in $ USD</button></dialog>
 <script>
 // Real API (same-origin PHP backend). Demo data removed.
-async function post(action,data){const body=new URLSearchParams(data);const cr=await fetch("api.php?action=csrf",{credentials:"same-origin"});const cj=await cr.json();body.set("csrf",cj.csrf);const r=await fetch("api.php?action="+action,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body,credentials:"same-origin"});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j;}
+async function post(action,data){const body=new URLSearchParams(data);const cr=await fetch("/api.php?action=csrf",{credentials:"same-origin"});const cj=await cr.json();body.set("csrf",cj.csrf);const r=await fetch("/api.php?action="+action,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body,credentials:"same-origin"});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j;}
 const api={
- products:async()=>{const r=await fetch("api.php?action=products");if(!r.ok)throw new Error("products");return r.json()},
- methods:async(region="IN")=>{const r=await fetch("api.php?action=methods&region="+encodeURIComponent(region));return r.ok?r.json():[]},
+ products:async()=>{const r=await fetch("/api.php?action=products");if(!r.ok)throw new Error("products");return r.json()},
+ methods:async(region="IN")=>{const r=await fetch("/api.php?action=methods&region="+encodeURIComponent(region));return r.ok?r.json():[]},
  order:async d=>post("order",d),
- utr:async fd=>{const cr=await fetch("api.php?action=csrf",{credentials:"same-origin"});const cj=await cr.json();fd.append("csrf",cj.csrf);const r=await fetch("api.php?action=utr",{method:"POST",body:fd,credentials:"same-origin"});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j},
+ utr:async fd=>{const cr=await fetch("/api.php?action=csrf",{credentials:"same-origin"});const cj=await cr.json();fd.append("csrf",cj.csrf);const r=await fetch("/api.php?action=utr",{method:"POST",body:fd,credentials:"same-origin"});const j=await r.json().catch(()=>({}));if(!r.ok)throw j;return j},
  notify:async d=>post("notify",d),
- page:async s=>{const r=await fetch("api.php?action=page&slug="+encodeURIComponent(s));if(!r.ok)return null;const j=await r.json();const html=e(j.body).replace(/\n\n+/g,"</p><p>").replace(/\n/g,"<br>");return{title:j.title,html:"<p>"+html+"</p>"}},
- status:async(order,t)=>{const r=await fetch("api.php?action=status&order="+encodeURIComponent(order)+"&t="+encodeURIComponent(t));if(!r.ok)throw new Error("status");return r.json()},
+ page:async s=>{const r=await fetch("/api.php?action=page&slug="+encodeURIComponent(s));if(!r.ok)return null;const j=await r.json();const html=e(j.body).replace(/\n\n+/g,"</p><p>").replace(/\n/g,"<br>");return{title:j.title,html:"<p>"+html+"</p>"}},
+ status:async(order,t)=>{const r=await fetch("/api.php?action=status&order="+encodeURIComponent(order)+"&t="+encodeURIComponent(t));if(!r.ok)throw new Error("status");return r.json()},
  razorpayVerify:async(order,access,resp)=>post("razorpay-verify",{order_no:order,access:access,razorpay_order_id:resp.razorpay_order_id,razorpay_payment_id:resp.razorpay_payment_id,razorpay_signature:resp.razorpay_signature}),
  paypalCapture:async(order,access)=>post("paypal-capture",{order_no:order,access:access}),
- sample:async slug=>{const r=await fetch("api.php?action=sample&slug="+encodeURIComponent(slug));if(!r.ok)throw new Error("sample");const j=await r.json();return j.url},
+ sample:async slug=>{const r=await fetch("/api.php?action=sample&slug="+encodeURIComponent(slug));if(!r.ok)throw new Error("sample");const j=await r.json();return j.url},
 };
 const $=s=>document.querySelector(s);
 let region=null;try{region=localStorage.getItem("region")}catch{}
@@ -158,7 +158,7 @@ $("#cur").onclick=()=>dlg.showModal();
 dlg.addEventListener("cancel",ev=>{if(!region)ev.preventDefault()});
 dlg.addEventListener("click",ev=>{const r=ev.target.dataset.r;if(!r)return;region=r;try{localStorage.setItem("region",r)}catch{}label();dlg.close();show()});
 label();
-fetch("api.php?action=site").then(r=>r.json()).then(j=>{if(j.hero_image){const ph=document.querySelector(".photo");if(ph)ph.src=j.hero_image}if(j.brand){document.querySelectorAll(".logo").forEach(x=>x.textContent=j.brand)}}).catch(()=>{});
+fetch("/api.php?action=site").then(r=>r.json()).then(j=>{if(j.hero_image){const ph=document.querySelector(".photo");if(ph)ph.src=j.hero_image}if(j.brand){document.querySelectorAll(".logo").forEach(x=>x.textContent=j.brand)}}).catch(()=>{});
 addEventListener("popstate",()=>{show();scrollTo(0,0)});show();
 </script>
 </body>

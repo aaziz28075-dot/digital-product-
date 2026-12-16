@@ -29,7 +29,7 @@ if ($type === 'sample') {
     $st = $pdo->prepare("SELECT sample_path AS p FROM products WHERE id=? AND status='published'");
     $st->execute([$id]); $r = $st->fetch();
     if (!$r || empty($r['p'])) { http_response_code(404); exit; }
-    serve_image_rel($r['p']);
+    serve_private_file($r['p'], '', false);
 }
 if ($type === 'illus') {
     $p = setting('hero_path', '');

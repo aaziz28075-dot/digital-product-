@@ -88,8 +88,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($name === '' || $slug === '' || $descr === '') { flash('Name, slug and description required.'); ahead('tab=products' . ($id ? '&ed=' . $id : '')); }
         $thumb = !empty($_FILES['thumb']) && ($_FILES['thumb']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_image_upload($_FILES['thumb'], 'media') : null;
         $full = !empty($_FILES['full']) && ($_FILES['full']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_image_upload($_FILES['full'], 'media') : null;
-        $sample = !empty($_FILES['sample']) && ($_FILES['sample']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_image_upload($_FILES['sample'], 'samples') : null;
+        $sample = null;
+        if (!empty($_FILES['sample']) && ($_FILES['sample']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+            $sample = store_image_upload($_FILES['sample'], 'samples') ?: (store_doc_upload($_FILES['sample'], 'samples')['path'] ?? null);
+        }
         $doc = !empty($_FILES['doc']) && ($_FILES['doc']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_doc_upload($_FILES['doc'], 'products') : null;
+        $upErr = [];
+        foreach (['thumb', 'full', 'sample', 'doc'] as $uf) {
+            if (!empty($_FILES[$uf]) && isset($_FILES[$uf]['name']) && $_FILES[$uf]['name'] !== '' && ($_FILES[$uf]['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+                $upErr[] = $uf . ' upload failed (server error code ' . (int)($_FILES[$uf]['error'] ?? 0) . ')';
+            }
+        }
+        if (!empty($_FILES['thumb']['name']) && ($_FILES['thumb']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && !$thumb) $upErr[] = 'thumbnail rejected (image only, max 5MB)';
+        if (!empty($_FILES['full']['name']) && ($_FILES['full']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && !$full) $upErr[] = 'full image rejected (image only, max 5MB)';
+        if (!empty($_FILES['sample']['name']) && ($_FILES['sample']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && !$sample) $upErr[] = 'sample rejected (image or pdf/zip/epub/txt)';
+        if (!empty($_FILES['doc']['name']) && ($_FILES['doc']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && !$doc) $upErr[] = 'download file rejected (allowed zip/pdf/epub/mobi/txt/md/docx/xlsx/pptx/csv/png/jpg/webp/mp3/mp4, max 64MB)';
+        if ($upErr) { flash('Upload problem: ' . implode('; ', $upErr) . '. Product was NOT saved — please fix and try again.'); ahead('tab=products' . ($id ? '&ed=' . $id : '')); }
         if ($id > 0) {
             $st = $pdo->prepare("SELECT * FROM products WHERE id=?"); $st->execute([$id]); $old = $st->fetch();
             $vals = [$slug, $name, $descr, $inr === '' ? null : $inr, $usd === '' ? null : $usd, $status, $sort,
@@ -249,13 +263,13 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
     <label>Sort<input name="sort" type="number" value="<?= (int)($p0['sort'] ?? 0) ?>"></label></div></div>
     <label>Thumbnail 1:1<input type="file" name="thumb" accept="image/*"></label>
     <label>Full image 16:9<input type="file" name="full" accept="image/*"></label>
-    <label>Free sample image/file<input type="file" name="sample" accept="image/*"></label>
+    <label>Free sample image/PDF/file<input type="file" name="sample" accept="image/*,.pdf,.zip,.epub,.txt"></label>
     <label>Download file (zip/pdf/...)<input type="file" name="doc"></label>
     <?php if ($p0 && !empty($p0['file_name'])) echo '<p class="small">Current file: ' . h($p0['file_name']) . '</p>'; ?>
     <button class="btn">Save product</button></form></div>
     <div class="card"><h2>All products</h2><table><tr><th>Name</th><th>Slug</th><th>INR</th><th>USD</th><th>Status</th><th></th></tr>
     <?php foreach ($pdo->query("SELECT * FROM products ORDER BY sort,id") as $p): ?>
-      <tr><td><?= h($p['name']) ?></td><td><?= h($p['slug']) ?></td><td><?= h($p['price_inr'] ?? '—') ?></td><td><?= h($p['price_usd'] ?? '—') ?></td><td><span class="pill"><?= h($p['status']) ?></span></td>
+      <tr><td><?= h($p['name']) ?></td><td><?= h($p['slug']) ?></td><td><?= h($p['price_inr'] ?? '—') ?></td><td><?= h($p['price_usd'] ?? '—') ?></td><td><span class="pill"><?= h($p['status']) ?></span><?php if (($p['status'] ?? '') === 'published' && empty($p['file_path'])) echo ' <span class="pill" style="background:#fde8e8;color:#a33">No file</span>'; ?></td>
       <td><a href="?tab=products&ed=<?= (int)$p['id'] ?>">Edit</a>
       <form method="post" style="display:inline" onsubmit="return confirm('Delete this product?')"><input type="hidden" name="do" value="product_delete"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Delete</button></form></td></tr>
     <?php endforeach; ?></table></div>

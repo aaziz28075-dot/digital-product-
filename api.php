@@ -6,8 +6,8 @@ $action = $_GET['action'] ?? '';
 try { $pdo = db(); } catch (Throwable $e) { json_out(['error' => 'setup'], 500); }
 
 function public_product(array $p): array {
-    $thumb = !empty($p['thumb_path']) ? 'media.php?type=thumb&id=' . $p['id'] : '';
-    $full = !empty($p['full_path']) ? 'media.php?type=full&id=' . $p['id'] : '';
+    $thumb = !empty($p['thumb_path']) ? '/media.php?type=thumb&id=' . $p['id'] : '';
+    $full = !empty($p['full_path']) ? '/media.php?type=full&id=' . $p['id'] : '';
     return [
         'id' => (int)$p['id'], 'slug' => $p['slug'], 'name' => $p['name'], 'desc' => $p['descr'],
         'inr' => $p['price_inr'] !== null ? (float)$p['price_inr'] : null,
@@ -32,7 +32,7 @@ if ($action === 'site') {
     $hero = setting('hero_path', '');
     json_out([
         'brand' => setting('brand', 'Learnly'),
-        'hero_image' => $hero ? 'media.php?type=illus' : '',
+        'hero_image' => $hero ? '/media.php?type=illus' : '',
     ]);
 }
 
@@ -117,7 +117,7 @@ if ($action === 'order') {
 
     if ($method === 'upi') {
         json_out(['status' => 'awaiting_utr', 'order_no' => $orderNo, 'access' => $access,
-            'upi' => ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('media.php?type=qr&order=' . $orderNo . '&t=' . $access) : '')]]);
+            'upi' => ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('/media.php?type=qr&order=' . $orderNo . '&t=' . $access) : '')]]);
     }
     if ($method === 'razorpay') {
         $amountPaise = (int)round((float)$price * 100);
@@ -237,7 +237,7 @@ if ($action === 'sample') {
     $st = $pdo->prepare("SELECT id, sample_path FROM products WHERE slug=? AND status='published'");
     $st->execute([$slug]); $p = $st->fetch();
     if (!$p || empty($p['sample_path'])) json_out(['error' => 'no_sample'], 404);
-    json_out(['url' => 'media.php?type=sample&id=' . $p['id']]);
+    json_out(['url' => '/media.php?type=sample&id=' . $p['id']]);
 }
 
 if ($action === 'webhook-razorpay') {
