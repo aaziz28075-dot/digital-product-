@@ -1,11 +1,19 @@
 Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  RewriteRule ^sitemap\.xml$ sitemap.php [L]
+  RewriteRule ^\.git(/|$) - [F,L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^ index.html [L]
+  RewriteRule ^(product|checkout|order|about|contact|refund|privacy|terms)(/.*)?$ index.html [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ - [R=404,L]
 </IfModule>
-<FilesMatch "^(lib\.php|config\.php)$">
+<FilesMatch "^(lib\.php|config\.php|README\.md|ADMIN-GUIDE-BN\.md|\.gitignore|\.gitattributes)$">
+  Require all denied
+</FilesMatch>
+<FilesMatch "\.md$">
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>
