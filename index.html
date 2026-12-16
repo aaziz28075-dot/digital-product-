@@ -89,6 +89,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:16px;p
 </head>
 <body>
 <header><nav class="w"><a class="logo" href="/">Learnly</a><div><a href="/">Products</a><a href="/about">About</a><a href="/contact">Contact</a></div><button id="cur" type="button">Choose region</button></nav></header>
+<div id="regionBanner" style="display:none;background:#1b1638;color:#fff;text-align:center;padding:10px 16px;font-size:14px">Outside India? Prices are shown in USD for international buyers. <button type="button" id="rbIntl" style="background:none;border:0;color:#b7a6ff;font-weight:700;text-decoration:underline;cursor:pointer;font-size:14px">View USD prices</button> · <button type="button" id="rbDismiss" style="background:none;border:0;color:#cfc9ec;text-decoration:underline;cursor:pointer;font-size:14px">Continue in ₹ INR</button></div>
 <main class="w" id="app" aria-live="polite"></main>
 <footer><div class="w"><div class="cols"><div><a class="logo" href="/">Learnly</a><p>Practical e-books and templates you can use today.</p></div><div><h3>Shop</h3><a href="/">All products</a><a href="/about">About us</a></div><div><h3>Help</h3><a href="/contact">Contact</a><a href="/refund">Refunds</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></div><p>© Learnly</p></div></footer>
 <dialog id="region" aria-labelledby="rt"><h2 id="rt" style="margin:0 0 8px">Where are you buying from?</h2><p>We show prices and payment options for your region.</p><button data-r="IN">India, pay in ₹ INR</button><button data-r="INTL">Outside India, pay in $ USD</button></dialog>
@@ -108,8 +109,8 @@ const api={
  sample:async slug=>{const r=await fetch("/api.php?action=sample&slug="+encodeURIComponent(slug));if(!r.ok)throw new Error("sample");const j=await r.json();return j.url},
 };
 const $=s=>document.querySelector(s);
-let region=null;try{region=localStorage.getItem("region")}catch{}
-if(!region)region="IN";
+let region=null,savedRegion=null;try{savedRegion=localStorage.getItem("region")}catch{}
+region=savedRegion||"IN";
 const price=p=>region==="INTL"?"$"+(p.usd??"—"):"₹"+(p.inr??"—");
 const label=()=>$("#cur").textContent=region==="INTL"?"International · USD":"India · INR";
 const e=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";");
@@ -155,6 +156,10 @@ addEventListener("submit",async ev=>{
 });
 const dlg=$("#region");
 $("#cur").onclick=()=>dlg.showModal();
+var _rbi=document.getElementById('rbIntl'),_rbd=document.getElementById('rbDismiss');
+if(_rbi)_rbi.onclick=()=>{region="INTL";savedRegion="INTL";try{localStorage.setItem("region",region)}catch{}label();var _rb=document.getElementById('regionBanner');if(_rb)_rb.style.display='none';show();};
+if(_rbd)_rbd.onclick=()=>{savedRegion="IN";try{localStorage.setItem("region","IN")}catch{}var _rb=document.getElementById('regionBanner');if(_rb)_rb.style.display='none';};
+if(!savedRegion){var _rb2=document.getElementById('regionBanner');if(_rb2)_rb2.style.display='block';}
 dlg.addEventListener("cancel",ev=>{if(!region)ev.preventDefault()});
 dlg.addEventListener("click",ev=>{const r=ev.target.dataset.r;if(!r)return;region=r;try{localStorage.setItem("region",r)}catch{}label();dlg.close();show()});
 label();
