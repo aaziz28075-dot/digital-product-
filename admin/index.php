@@ -104,6 +104,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!empty($_FILES['sample']['name']) && ($_FILES['sample']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && !$sample) $upErr[] = 'sample rejected (image or pdf/zip/epub/txt)';
         if (!empty($_FILES['doc']['name']) && ($_FILES['doc']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK && !$doc) $upErr[] = 'download file rejected (allowed zip/pdf/epub/mobi/txt/md/docx/xlsx/pptx/csv/png/jpg/webp/mp3/mp4, max 64MB)';
         if ($upErr) { flash('Upload problem: ' . implode('; ', $upErr) . '. Product was NOT saved — please fix and try again.'); ahead('tab=products' . ($id ? '&ed=' . $id : '')); }
+        if ($status === 'published') {
+            $effFile = $doc['path'] ?? null;
+            if ($effFile === null && $id > 0) { $stCh = $pdo->prepare("SELECT file_path FROM products WHERE id=?"); $stCh->execute([$id]); $effFile = $stCh->fetchColumn(); }
+            if (empty($effFile)) { flash('Cannot publish without a download file. Upload the product file (Download file field) or set status to Draft/Soon.'); ahead('tab=products' . ($id ? '&ed=' . $id : '')); }
+        }
         if ($id > 0) {
             $st = $pdo->prepare("SELECT * FROM products WHERE id=?"); $st->execute([$id]); $old = $st->fetch();
             $vals = [$slug, $name, $descr, $inr === '' ? null : $inr, $usd === '' ? null : $usd, $status, $sort,

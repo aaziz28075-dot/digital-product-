@@ -102,6 +102,7 @@ if ($action === 'order') {
     if (!$p) json_out(['error' => 'not_found'], 404);
     $price = $currency === 'INR' ? $p['price_inr'] : $p['price_usd'];
     if ($price === null || (float)$price <= 0) json_out(['error' => 'price_unavailable'], 422);
+    if (empty($p['file_path'])) json_out(['error' => 'file_not_ready'], 422);
 
     if ($method === 'upi' && (((setting('upi_enabled', '1') ?? '1') !== '1') || (setting('upi_id', '') ?: '') === '')) json_out(['error' => 'method_unavailable'], 422);
     if ($method === 'razorpay' && (((setting('razorpay_enabled', '1') ?? '1') !== '1') || (setting('razorpay_key_id', '') ?: '') === '' || (setting('razorpay_key_secret', '') ?: '') === '')) json_out(['error' => 'method_unavailable'], 422);
