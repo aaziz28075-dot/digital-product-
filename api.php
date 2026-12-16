@@ -194,7 +194,7 @@ if ($action === 'razorpay-verify') {
     // Confirm with Razorpay server-side (amount + order + captured).
     $chk = razorpay_api('GET', '/payments/' . urlencode($rzPay));
     $pay = $chk['json'] ?? [];
-    if (($chk['code'] ?? 0) >= 400 || ($pay['order_id'] ?? '') !== $rzOrder || (int)($pay['amount'] ?? -1) !== (int)round((float)$o['amount'] * 100) || ($pay['currency'] ?? '') !== 'INR') {
+    if (($chk['code'] ?? 0) >= 400 || ($pay['order_id'] ?? '') !== $rzOrder || (int)($pay['amount'] ?? -1) !== (int)round((float)$o['amount'] * 100) || ($pay['currency'] ?? '') !== 'INR' || ($pay['status'] ?? '') !== 'captured') {
         json_out(['error' => 'verify_failed_server'], 422);
     }
     $pdo->prepare("UPDATE orders SET gateway_payment_id=? WHERE id=?")->execute([$rzPay, $o['id']]);
@@ -216,6 +216,8 @@ if ($action === 'paypal-capture') {
     $r = curl_json('POST', paypal_base() . '/v2/checkout/orders/' . urlencode($o['paypal_order_id']) . '/capture', '', ['Content-Type: application/json', 'Authorization: Bearer ' . $tok]);
     $j = $r['json'] ?? [];
     if (($j['status'] ?? '') !== 'COMPLETED') json_out(['error' => 'capture_failed'], 422);
+    $capStatus = $j['purchase_units'][0]['payments']['captures'][0]['status'] ?? '';
+    if ($capStatus !== 'COMPLETED') json_out(['error' => 'capture_failed'], 422);
     $capId = $j['purchase_units'][0]['payments']['captures'][0]['id'] ?? $o['paypal_order_id'];
     $pdo->prepare("UPDATE orders SET gateway_payment_id=? WHERE id=?")->execute([$capId, $o['id']]);
     mark_paid($o);
@@ -256,7 +258,7 @@ if ($action === 'webhook-razorpay') {
         $rzOrder = (string)($pay['order_id'] ?? '');
         $st = $pdo->prepare("SELECT * FROM orders WHERE gateway_order_id=?");
         $st->execute([$rzOrder]); $o = $st->fetch();
-        if ($o && (int)($pay['amount'] ?? -1) === (int)round((float)$o['amount'] * 100)) {
+        if ($o && (int)($pay['amount'] ?? -1) === (int)round((float)$o['amount'] * 100) && ($pay['currency'] ?? '') === 'INR') {
             if (!empty($pay['id'])) $pdo->prepare("UPDATE orders SET gateway_payment_id=? WHERE id=?")->execute([$pay['id'], $o['id']]);
             mark_paid($o);
         }
@@ -293,7 +295,7 @@ if ($action === 'webhook-paypal') {
         if ($ppOrder !== '') {
             $st = $pdo->prepare("SELECT * FROM orders WHERE paypal_order_id=?");
             $st->execute([$ppOrder]); $o = $st->fetch();
-            if ($o) {
+            if ($o && (($res['status'] ?? '') === 'COMPLETED')) {
                 if (!empty($res['id'])) $pdo->prepare("UPDATE orders SET gateway_payment_id=? WHERE id=?")->execute([$res['id'], $o['id']]);
                 mark_paid($o);
             }

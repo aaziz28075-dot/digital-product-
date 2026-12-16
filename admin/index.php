@@ -52,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([sha256hex($code), $a['id']]);
             send_mail($a['email'], 'Your Learnly admin login code', '<p>Your one-time code is:</p><p style="font-size:28px;font-weight:800;letter-spacing:4px">' . e($code) . '</p><p>Valid 10 minutes.</p>');
             $_SESSION['pending_admin'] = (int)$a['id'];
+            $_SESSION['otp_tries'] = 0;
             ahead('tab=otp');
         }
         $_SESSION['admin_id'] = (int)$a['id'];
@@ -60,13 +61,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($do === 'otp') {
         $aid = (int)($_SESSION['pending_admin'] ?? 0);
         $code = trim((string)($_POST['code'] ?? ''));
+        $_SESSION['otp_tries'] = (int)($_SESSION['otp_tries'] ?? 0) + 1;
+        if ($_SESSION['otp_tries'] > 5) {
+            $pdo->prepare("UPDATE admins SET otp_hash=NULL, otp_expires=NULL WHERE id=?")->execute([$aid]);
+            unset($_SESSION['pending_admin'], $_SESSION['otp_tries']);
+            flash('Too many wrong codes. Please log in again to get a new code.'); ahead();
+        }
         $st = $pdo->prepare("SELECT * FROM admins WHERE id=?"); $st->execute([$aid]);
         $a = $st->fetch();
         if (!$a || empty($a['otp_hash']) || empty($a['otp_expires']) || strtotime($a['otp_expires']) < time() || !hash_equals($a['otp_hash'], sha256hex($code))) {
             flash('Wrong or expired code.'); ahead('tab=otp');
         }
         $pdo->prepare("UPDATE admins SET otp_hash=NULL, otp_expires=NULL WHERE id=?")->execute([$aid]);
-        unset($_SESSION['pending_admin']);
+        unset($_SESSION['pending_admin'], $_SESSION['otp_tries']);
         session_regenerate_id(true);
         $_SESSION['admin_id'] = $aid;
         ahead('tab=dashboard');
@@ -80,12 +87,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim((string)($_POST['name'] ?? ''));
         $slug = trim((string)($_POST['slug'] ?? ''));
         if ($slug === '') $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT', $name) ?: $name)), '-');
+        $slug = trim(preg_replace('/-+/', '-', preg_replace('/[^a-z0-9\-]+/', '-', strtolower($slug))), '-');
+        if ($slug === '') $slug = 'product-' . bin2hex(random_bytes(3));
         $descr = trim((string)($_POST['descr'] ?? ''));
         $inr = trim((string)($_POST['price_inr'] ?? '')); $usd = trim((string)($_POST['price_usd'] ?? ''));
         $status = (string)($_POST['status'] ?? 'draft');
         if (!in_array($status, ['draft', 'published', 'soon'], true)) $status = 'draft';
         $sort = (int)($_POST['sort'] ?? 0);
         if ($name === '' || $slug === '' || $descr === '') { flash('Name, slug and description required.'); ahead('tab=products' . ($id ? '&ed=' . $id : '')); }
+        $stD = $pdo->prepare("SELECT id FROM products WHERE slug=? AND id<>?"); $stD->execute([$slug, $id]);
+        if ($stD->fetch()) { flash('That slug is already used by another product. Choose a different slug.'); ahead('tab=products' . ($id ? '&ed=' . $id : '')); }
         $thumb = !empty($_FILES['thumb']) && ($_FILES['thumb']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_image_upload($_FILES['thumb'], 'media') : null;
         $full = !empty($_FILES['full']) && ($_FILES['full']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_image_upload($_FILES['full'], 'media') : null;
         $sample = null;
@@ -172,15 +183,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         ahead('tab=settings');
     }
+    if ($do === 'admin_password') {
+        $cur = (string)($_POST['current_password'] ?? '');
+        $new = (string)($_POST['new_password'] ?? '');
+        $new2 = (string)($_POST['new_password2'] ?? '');
+        $st = $pdo->prepare("SELECT pass_hash FROM admins WHERE id=?"); $st->execute([(int)$_SESSION['admin_id']]); $h = $st->fetchColumn();
+        if (!$h || !password_verify($cur, (string)$h)) { flash('Current password is wrong.'); ahead('tab=settings'); }
+        if (strlen($new) < 10 || $new !== $new2) { flash('New password must be 10+ characters and match the confirmation.'); ahead('tab=settings'); }
+        $pdo->prepare("UPDATE admins SET pass_hash=? WHERE id=?")->execute([password_hash($new, PASSWORD_BCRYPT, ['cost' => 12]), (int)$_SESSION['admin_id']]);
+        flash('Password changed.'); ahead('tab=settings');
+    }
     if ($do === 'order_approve' || $do === 'order_reject' || $do === 'order_resend') {
         $id = (int)($_POST['id'] ?? 0);
         $st = $pdo->prepare("SELECT * FROM orders WHERE id=?"); $st->execute([$id]); $o = $st->fetch();
         if ($o) {
-            if ($do === 'order_approve' && $o['status'] === 'utr_pending') { mark_paid($o); flash('Approved. Download email sent.'); }
+            if ($do === 'order_approve' && $o['status'] === 'utr_pending') { $okPaid = mark_paid($o); $mailCfg = ((setting('mail_from', '') ?: setting('smtp_user', '')) !== ''); flash($okPaid ? ($mailCfg ? 'Approved. Download email sent.' : 'Approved. BUT download email NOT sent — mail is not configured in Settings.') : 'Approve failed.'); }
             elseif ($do === 'order_reject' && in_array($o['status'], ['utr_pending', 'awaiting_utr'], true)) {
                 $pdo->prepare("UPDATE orders SET status='rejected' WHERE id=?")->execute([$id]);
                 send_order_mail($o, 'rejected'); flash('Order rejected.');
-            } elseif ($do === 'order_resend' && $o['status'] === 'paid') { send_order_mail($o, 'paid'); flash('Download link resent.'); }
+            } elseif ($do === 'order_resend' && $o['status'] === 'paid') { $sent = send_order_mail($o, 'paid'); flash($sent ? 'Download link resent.' : 'Resend FAILED — mail not configured or SMTP rejected it. Check Email/SMTP settings.'); }
             else flash('Action not allowed for this status.');
         }
         ahead('tab=orders');
@@ -294,7 +315,7 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
     <div><label>Status<select name="status"><option value="">All</option><?php foreach (['created', 'awaiting_utr', 'utr_pending', 'paid', 'rejected', 'failed'] as $s): ?><option <?= $fst === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label>
     <label>Method<select name="method"><option value="">All</option><?php foreach (['upi', 'razorpay', 'paypal'] as $s): ?><option <?= $fm === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label></div></div>
     <button class="btn">Filter</button></form></div>
-    <div class="card"><table><tr><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
+    <div class="card"><div style="overflow-x:auto"><table><tr><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
     <?php foreach ($st as $o): ?>
       <tr><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
       <td><?= h($o['buyer_name']) ?><br><?= h($o['buyer_email']) ?><br><?= h($o['buyer_phone']) ?></td>
@@ -310,7 +331,7 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
         <form method="post" style="display:inline"><input type="hidden" name="do" value="order_resend"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2">Resend link</button></form>
       <?php endif; ?>
       </td></tr>
-    <?php endforeach; ?></table></div>
+    <?php endforeach; ?></table></div></div>
   <?php endif; ?>
 
   <?php if ($tab === 'pages'): ?>
@@ -361,6 +382,12 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <label>Security<select name="smtp_secure"><option value="ssl" <?= ($S['smtp_secure'] ?? 'ssl') === 'ssl' ? 'selected' : '' ?>>SSL (465)</option><option value="tls" <?= ($S['smtp_secure'] ?? '') === 'tls' ? 'selected' : '' ?>>STARTTLS (587)</option></select></label>
       <label>SMTP password<input type="password" name="smtp_pass" placeholder="<?= !empty($S['smtp_pass']) ? 'saved' : '' ?>"></label></div></div></div>
     <button class="btn">Save settings</button></form>
+    <div class="card"><h2>Change admin password</h2>
+    <form method="post"><input type="hidden" name="do" value="admin_password"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
+    <label>Current password<input type="password" name="current_password" required></label>
+    <label>New password (min 10 chars)<input type="password" name="new_password" required></label>
+    <label>Repeat new password<input type="password" name="new_password2" required></label>
+    <button class="btn">Change password</button></form></div>
   <?php endif; ?>
 
   <form method="post" style="margin:18px 0"><input type="hidden" name="do" value="logout"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><button class="btn btn2">Log out</button></form>

@@ -73,6 +73,7 @@ function db(): PDO {
 }
 
 function ensure_schema(PDO $pdo): void {
+    try { $v = $pdo->query("SELECT v FROM settings WHERE k='schema_v'")->fetchColumn(); if ((string)$v === '2') return; } catch (Throwable $e) { }
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (k VARCHAR(80) PRIMARY KEY, v TEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS admins (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -134,7 +135,7 @@ function ensure_schema(PDO $pdo): void {
 
     $pages = [
         ['about', 'About Learnly', "Learnly makes short, practical e-books and templates you can use the same day.\n\nNo account is needed. Pay once, download instantly, and keep the file."],
-        ['contact', 'Contact', "Email us at support@example.com and we usually reply within one business day.\n\nFor order help, please include your order number."],
+        ['contact', 'Contact', "Email us at info@yourstore247.com and we usually reply within one business day.\n\nFor order help, please include your order number."],
         ['refund', 'Refund Policy', "Because our products are digital downloads, refunds are not normally available after download.\n\nIf you were charged but did not receive your file, contact us with your order number and we will fix it or refund you."],
         ['privacy', 'Privacy Policy', "We collect your name, email and phone only to deliver your order and send receipts.\n\nWe never sell your details. Payment details are handled by the payment provider, not stored on this site."],
         ['terms', 'Terms of Use', "By buying from Learnly you get a personal licence to use the file. Please do not resell or share the download link.\n\nLinks expire after the period shown at checkout and allow a limited number of downloads."],
@@ -149,6 +150,7 @@ function ensure_schema(PDO $pdo): void {
         $st->execute(['budget', 'Budget spreadsheet', 'Enter spending and the totals update themselves.', '99.00', '3.00', 'published', 2]);
         $st->execute(['starter', 'Starter pack', 'The guide, prompts and templates together.', null, null, 'soon', 3]);
     }
+    try { $pdo->prepare("INSERT INTO settings (k,v) VALUES ('schema_v','2') ON DUPLICATE KEY UPDATE v='2'")->execute(); } catch (Throwable $e) { }
 }
 
 function setting(string $k, ?string $default = null): ?string {
@@ -250,7 +252,7 @@ function send_mail(string $to, string $subject, string $htmlBody): bool {
     $msg = "From: $fromName <$from>\r\nTo: <$to>\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"$boundary\"\r\n\r\n--$boundary\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n$text\r\n--$boundary\r\nContent-Type: text/html; charset=utf-8\r\n\r\n$htmlBody\r\n--$boundary--\r\n.";
     fwrite($fp, $msg . "\r\n");
     $r = $read(); $cmd("QUIT"); fclose($fp);
-    return strpos($r, '250') !== false || true;
+    return strpos($r, '250') !== false;
 }
 function mail_button(string $url, string $label): string {
     return '<p style="margin:18px 0"><a href="' . e($url) . '" style="background:#5b3df5;color:#fff;padding:12px 22px;border-radius:30px;text-decoration:none;font-weight:700;display:inline-block">' . e($label) . '</a></p>';
