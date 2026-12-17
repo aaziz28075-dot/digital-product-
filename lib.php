@@ -371,6 +371,9 @@ function paypal_ready_live(): ?string {
     $sec = trim((string)setting('paypal_client_secret', ''));
     if ($id === '' || $sec === '') return 'paypal_not_configured';
     if (pay_looks_like_url($id) || pay_looks_like_url($sec)) return 'paypal_credentials_look_invalid';
+    $env = paypal_detect_env($id, $sec);
+    if ($env === 'sandbox') return 'paypal_sandbox_credentials_in_live_mode';
+    if ($env === 'unknown') return 'paypal_credentials_rejected_by_both';
     return null;
 }
 function razorpay_ready_live(): ?string {
@@ -384,7 +387,25 @@ function razorpay_ready_live(): ?string {
     if (strlen($ksec) < 16) return 'razorpay_secret_too_short';
     return null;
 }
-function paypal_base(): string { return (setting('pay_mode', 'test') === 'live') ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com'; }
+function paypal_base(): string {
+    $mode = setting('pay_mode', 'test') ?? 'test';
+    if ($mode === 'live') {
+        // Live mode must use the live API with live credentials. (Sandbox credentials
+        // will 401 here by design — set_setting warning surfaces this in admin.)
+        return 'https://api-m.paypal.com';
+    }
+    return 'https://api-m.sandbox.paypal.com';
+}
+function paypal_detect_env(string $id, string $sec): string {
+    if ($id === '' || $sec === '') return 'none';
+    foreach (['https://api-m.paypal.com', 'https://api-m.sandbox.paypal.com'] as $i => $base) {
+        $ch = curl_init($base . '/v1/oauth2/token');
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => 'grant_type=client_credentials', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_USERPWD => $id . ':' . $sec, CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded']]);
+        $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($code === 200) return $i === 0 ? 'live' : 'sandbox';
+    }
+    return 'unknown';
+}
 function paypal_access_token(): ?string {
     $id = setting('paypal_client_id', ''); $sec = setting('paypal_client_secret', '');
     if (!$id || !$sec) return null;
