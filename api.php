@@ -21,7 +21,7 @@ function find_order_by_access(string $orderNo, string $access): ?array {
     $st->execute([$orderNo]);
     $o = $st->fetch();
     if (!$o) return null;
-    if (!hash_equals($o['access_hash'], sha256hex($access))) return null;
+    if (!access_matches($o, $access)) return null;
     return $o;
 }
 function require_csrf(): void { if (!csrf_check()) json_out(['error' => 'csrf'], 403); }
@@ -115,11 +115,13 @@ if ($action === 'order') {
     $st = $pdo->prepare("INSERT INTO orders (order_no,product_id,product_name,amount,currency,region,method,buyer_name,buyer_email,buyer_phone,status,access_hash)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
     $st->execute([$orderNo, $p['id'], $p['name'], $price, $currency, $region, $method, $name, $email, $phone, $status, sha256hex($access)]);
+    try { $pdo->prepare("UPDATE orders SET access_plain=? WHERE order_no=?")->execute([$access, $orderNo]); } catch (Throwable $e) { }
     $oid = (int)$pdo->lastInsertId();
 
     if ($method === 'upi') {
         $rowO = $pdo->prepare("SELECT * FROM orders WHERE id=?"); $rowO->execute([$oid]);
-        send_order_mail($rowO->fetch(), 'awaiting_utr', $access);
+        $rowOF = $rowO->fetch();
+        if ($rowOF) send_order_mail($rowOF, 'awaiting_utr', $access);
         json_out(['status' => 'awaiting_utr', 'order_no' => $orderNo, 'access' => $access, 'amount' => $price, 'currency' => $currency,
             'upi' => ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('/media.php?type=qr&order=' . $orderNo . '&t=' . $access) : '')]]);
     }
@@ -227,13 +229,40 @@ if ($action === 'paypal-capture') {
     json_out(['status' => 'paid', 'url' => dl_url($row), 'order_no' => $orderNo]);
 }
 
+if ($action === 'order-lookup') {
+    if (!rate_allow('lookup:' . client_ip(), 10, 3600)) json_out(['error' => 'slow'], 429);
+    $orderNo = strtoupper(trim((string)($_POST['order_no'] ?? '')));
+    $proof = strtolower(trim((string)($_POST['proof'] ?? '')));
+    if ($orderNo === '' || $proof === '') json_out(['error' => 'invalid'], 422);
+    $st = $pdo->prepare("SELECT * FROM orders WHERE order_no=?");
+    $st->execute([$orderNo]); $o = $st->fetch();
+    if (!$o) json_out(['error' => 'not_found'], 404);
+    $proofNorm = $proof;
+    $emailMatch = ($proofNorm === strtolower((string)$o['buyer_email']));
+    $phoneDigits = preg_replace('/\D/', '', $proofNorm);
+    $phoneStored = preg_replace('/\D/', '', (string)$o['buyer_phone']);
+    $phoneMatch = $phoneDigits !== '' && $phoneStored !== '' && (substr($phoneDigits, -10) === substr($phoneStored, -10));
+    if (!$emailMatch && !$phoneMatch) json_out(['error' => 'not_found'], 404);
+    $access = $o['access_plain'] ?? '';
+    if ($access === '') {
+        $access = bin2hex(random_bytes(24));
+        $pdo->prepare("UPDATE orders SET access_plain=? WHERE id=?")->execute([$access, $o['id']]);
+    }
+    $out = ['order_no' => $o['order_no'], 'status' => $o['status'], 'access' => $access,
+        'product_name' => $o['product_name'], 'amount' => (float)$o['amount'], 'currency' => $o['currency'], 'method' => $o['method']];
+    if ($o['status'] === 'paid') $out['url'] = dl_url($o);
+    if ($o['status'] === 'awaiting_utr') $out['upi'] = ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('/media.php?type=qr&order=' . $o['order_no'] . '&t=' . $access) : '')];
+    json_out($out);
+}
+
 if ($action === 'status') {
     $orderNo = (string)($_GET['order'] ?? '');
     $access = (string)($_GET['t'] ?? '');
     $o = find_order_by_access($orderNo, $access);
     if (!$o) json_out(['error' => 'order'], 404);
-    $out = ['status' => $o['status'] === 'paid' ? 'paid' : $o['status'], 'order_no' => $o['order_no'],
-        'method' => $o['method'], 'amount' => (float)$o['amount'], 'currency' => $o['currency'], 'product_name' => $o['product_name']];
+    $out = ['status' => $o['status'] === 'paid' ? 'paid' : $o['status'], 'order_no' => $o['order_no'], 'archived' => !empty($o['archived']),
+        'method' => $o['method'], 'amount' => (float)$o['amount'], 'currency' => $o['currency'], 'product_name' => $o['product_name'],
+        'dl_expires' => $o['dl_expires'] ?? null, 'dl_limit' => (int)($o['dl_limit'] ?? 0), 'dl_count' => (int)($o['dl_count'] ?? 0)];
     if ($o['status'] === 'paid') $out['url'] = dl_url($o);
     if ($o['status'] === 'awaiting_utr') $out['upi'] = ['id' => setting('upi_id', ''), 'qr' => (setting('upi_qr_path', '') ? ('/media.php?type=qr&order=' . $o['order_no'] . '&t=' . $access) : '')];
     json_out($out);

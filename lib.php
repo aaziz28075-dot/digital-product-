@@ -73,7 +73,7 @@ function db(): PDO {
 }
 
 function ensure_schema(PDO $pdo): void {
-    try { $v = $pdo->query("SELECT v FROM settings WHERE k='schema_v'")->fetchColumn(); if ((string)$v === '2') return; } catch (Throwable $e) { }
+    try { $v = $pdo->query("SELECT v FROM settings WHERE k='schema_v'")->fetchColumn(); if ((string)$v === '3') return; } catch (Throwable $e) { }
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (k VARCHAR(80) PRIMARY KEY, v TEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS admins (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -114,6 +114,7 @@ function ensure_schema(PDO $pdo): void {
         paid_at DATETIME NULL,
         INDEX orders_status_idx (status), INDEX orders_created_idx (created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     try { $pdo->exec("ALTER TABLE orders ADD COLUMN archived TINYINT NOT NULL DEFAULT 0"); } catch (Throwable $e) { }
+    try { $pdo->exec("ALTER TABLE orders ADD COLUMN access_plain VARCHAR(96) NOT NULL DEFAULT ''"); } catch (Throwable $e) { }
     try { $pdo->exec("CREATE INDEX orders_archived_idx ON orders (archived)"); } catch (Throwable $e) { }
     $pdo->exec("CREATE TABLE IF NOT EXISTS notify_emails (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -152,7 +153,7 @@ function ensure_schema(PDO $pdo): void {
         $st->execute(['budget', 'Budget spreadsheet', 'Enter spending and the totals update themselves.', '99.00', '3.00', 'published', 2]);
         $st->execute(['starter', 'Starter pack', 'The guide, prompts and templates together.', null, null, 'soon', 3]);
     }
-    try { $pdo->prepare("INSERT INTO settings (k,v) VALUES ('schema_v','2') ON DUPLICATE KEY UPDATE v='2'")->execute(); } catch (Throwable $e) { }
+    try { $pdo->prepare("INSERT INTO settings (k,v) VALUES ('schema_v','3') ON DUPLICATE KEY UPDATE v='3'")->execute(); } catch (Throwable $e) { }
 }
 
 function setting(string $k, ?string $default = null): ?string {
@@ -259,6 +260,12 @@ function send_mail(string $to, string $subject, string $htmlBody): bool {
 function mail_button(string $url, string $label): string {
     return '<p style="margin:18px 0"><a href="' . e($url) . '" style="background:#5b3df5;color:#fff;padding:12px 22px;border-radius:30px;text-decoration:none;font-weight:700;display:inline-block">' . e($label) . '</a></p>';
 }
+function access_matches(array $order, string $access): bool {
+    if ($access === '') return false;
+    if (!empty($order['access_hash']) && hash_equals((string)$order['access_hash'], sha256hex($access))) return true;
+    if (!empty($order['access_plain']) && hash_equals((string)$order['access_plain'], $access)) return true;
+    return false;
+}
 function dl_url(array $order): string {
     $exp = !empty($order['dl_expires']) ? strtotime($order['dl_expires']) : time() + 7 * 86400;
     $cfg = learnly_config();
@@ -272,7 +279,8 @@ function send_order_mail(array $order, string $kind, string $access = ''): bool 
     $wrap = function ($inner) { return '<div style="font-family:system-ui,sans-serif;max-width:560px;margin:auto;color:#1b1638"><h2 style="color:#5b3df5">' . e(setting('brand', 'Learnly')) . '</h2>' . $inner . '</div>'; };
     if ($kind === 'paid') {
         $url = dl_url($order);
-        return send_mail($to, "Your $brand download link", $wrap('<p>Payment confirmed. Thank you!</p><p>Product: <strong>' . e($order['product_name']) . '</strong></p>' . mail_button($url, 'Download file') . '<p style="color:#5a5575;font-size:13px">Link valid until ' . e($order['dl_expires'] ?? '') . '. If the button does not work, copy this link:<br>' . e($url) . '</p>'));
+        $orderLink = site_base() . '/order/' . $order['order_no'] . '?t=' . ($access !== '' ? $access : ($order['access_plain'] ?? ''));
+        return send_mail($to, "Your $brand download link", $wrap('<p>Payment confirmed. Thank you!</p><p>Product: <strong>' . e($order['product_name']) . '</strong></p>' . mail_button($url, 'Download file') . '<p style="color:#5a5575;font-size:13px">Link valid until ' . e($order['dl_expires'] ?? '') . '. If the button does not work, copy this link:<br>' . e($url) . '</p><p style="color:#5a5575;font-size:13px">If this email is not in your inbox, please also check your <strong>Spam / Junk folder</strong>. You can also reopen your order anytime: <a href="' . e($orderLink) . '">' . e($orderLink) . '</a></p>'));
     } elseif ($kind === 'awaiting_utr') {
         $url = site_base() . '/order/' . $order['order_no'] . ($access !== '' ? '?t=' . $access : '');
         $sent = send_mail($to, "Complete your payment — $brand", $wrap('<p>Order <strong>' . e($order['order_no']) . '</strong> is waiting for payment.</p><p>Product: <strong>' . e($order['product_name']) . '</strong><br>Amount: <strong>' . e($order['amount'] . ' ' . $order['currency']) . '</strong></p>' . ($access !== '' ? mail_button($url, 'Open order & pay') . '<p style="color:#5a5575;font-size:13px">If the button does not work, copy this link:<br>' . e($url) . '</p>' : '<p>Open your order page to pay and submit your UTR.</p>')));
@@ -295,7 +303,7 @@ function mark_paid(array $order): bool {
     if ($st->rowCount() === 0) return (($order['status'] ?? '') === 'paid');
     $fresh = db()->prepare("SELECT * FROM orders WHERE id=?"); $fresh->execute([$order['id']]);
     $row = $fresh->fetch();
-    if ($row) send_order_mail($row, 'paid');
+    if ($row) { $accRow = $row['access_plain'] ?? ''; if ($accRow === '') { $stA = db()->prepare("SELECT access_plain FROM orders WHERE id=?"); $stA->execute([$row['id']]); $accRow = (string)$stA->fetchColumn(); } send_order_mail($row, 'paid', $accRow); }
     return true;
 }
 function sniff_image(string $tmp): ?string {
