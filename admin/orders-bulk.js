@@ -1,0 +1,42 @@
+(function () {
+  function bulkUpd() {
+    var c = document.querySelectorAll('.bulk-check:checked').length;
+    var cnt = document.getElementById('bulkSelCount');
+    var btn = document.getElementById('bulkRemoveBtn');
+    var all = document.getElementById('bulkAll');
+    if (cnt) cnt.textContent = c + ' selected';
+    if (btn) btn.disabled = !c;
+    if (all) {
+      var t = document.querySelectorAll('.bulk-check').length;
+      all.checked = t > 0 && c === t;
+    }
+  }
+  document.querySelectorAll('.bulk-check').forEach(function (x) {
+    x.addEventListener('change', bulkUpd);
+  });
+  var ba = document.getElementById('bulkAll');
+  if (ba) {
+    ba.addEventListener('change', function () {
+      document.querySelectorAll('.bulk-check').forEach(function (x) { x.checked = ba.checked; });
+      bulkUpd();
+    });
+  }
+  var bf = document.getElementById('bulkRemoveForm');
+  if (bf) {
+    bf.addEventListener('submit', function (ev) {
+      var c = document.querySelectorAll('.bulk-check:checked').length;
+      if (!c) { ev.preventDefault(); return; }
+      if (!window.confirm('Remove ' + c + ' selected order(s)? This permanently deletes them from the list. Continue?')) {
+        ev.preventDefault();
+      }
+    });
+  }
+  document.querySelectorAll('.confirm-remove').forEach(function (f) {
+    f.addEventListener('submit', function (ev) {
+      if (!window.confirm(f.getAttribute('data-msg') || 'Remove this order permanently?')) {
+        ev.preventDefault();
+      }
+    });
+  });
+  bulkUpd();
+})();

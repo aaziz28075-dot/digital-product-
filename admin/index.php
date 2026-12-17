@@ -4,7 +4,7 @@ session_start(['cookie_httponly' => true, 'cookie_secure' => (!empty($_SERVER['H
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
 
 function ahead(string $s = ''): void { header('Location: ?' . $s); exit; }
 function flash(string $m): void { $_SESSION['flash'] = $m; }
@@ -339,11 +339,11 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
     <div><label>Status<select name="status"><option value="">All</option><?php foreach (['created', 'awaiting_utr', 'utr_pending', 'paid', 'rejected', 'failed'] as $s): ?><option <?= $fst === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label>
     <label>Method<select name="method"><option value="">All</option><?php foreach (['upi', 'razorpay', 'paypal'] as $s): ?><option <?= $fm === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label></div></div>
     <button class="btn">Filter</button></form></div>
-    <form method="post" id="bulkRemoveForm" onsubmit="return confirm('Remove the selected order(s)? This permanently deletes them from the list. Continue?')"><input type="hidden" name="do" value="orders_bulk_remove"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
+    <form method="post" id="bulkRemoveForm"><input type="hidden" name="do" value="orders_bulk_remove"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span class="small" id="bulkSelCount">0 selected</span><button class="btn btn-danger" type="submit" style="color:#fff" id="bulkRemoveBtn" disabled>Remove selected</button></div>
-    <div class="card"><div style="overflow-x:auto"><table><tr><th><input type="checkbox" id="bulkAll" aria-label="Select all orders" style="width:auto" onchange="var s=this.checked;document.querySelectorAll('.bulk-check').forEach(function(x){x.checked=s;});bulkUpd();"></th><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
+    <div class="card"><div style="overflow-x:auto"><table><tr><th><input type="checkbox" id="bulkAll" aria-label="Select all orders" style="width:auto"></th><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
     <?php foreach ($st as $o): ?>
-      <tr><td><input type="checkbox" class="bulk-check" name="order_ids[]" value="<?= (int)$o['id'] ?>" aria-label="Select order <?= h($o['order_no']) ?>" style="width:auto" onchange="bulkUpd()"></td><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
+      <tr><td><input type="checkbox" class="bulk-check" name="order_ids[]" value="<?= (int)$o['id'] ?>" aria-label="Select order <?= h($o['order_no']) ?>" style="width:auto"></td><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
       <td><?= h($o['buyer_name']) ?><br><?= h($o['buyer_email']) ?><br><?= h($o['buyer_phone']) ?></td>
       <td><?= h($o['product_name']) ?><br><strong><?= h($o['amount'] . ' ' . $o['currency']) ?></strong> (<?= h($o['region']) ?>)</td>
       <td><?= h($o['method']) ?><br><span class="small"><?= h($o['utr'] ?: ($o['gateway_payment_id'] ?: ($o['gateway_order_id'] ?: ''))) ?></span><?php if (!empty($o['shot_path'])) echo '<br><a target="_blank" href="../media.php?type=shot&id=' . (int)$o['id'] . '">Screenshot</a>'; ?></td>
@@ -356,10 +356,10 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <?php if ($o['status'] === 'paid'): ?>
         <form method="post" style="display:inline"><input type="hidden" name="do" value="order_resend"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2">Resend link</button></form>
       <?php endif; ?>
-        <form method="post" style="display:inline" onsubmit="return confirm('Remove order <?= h($o['order_no']) ?> permanently?')"><input type="hidden" name="do" value="order_delete"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Remove</button></form>
+        <form method="post" class="confirm-remove" data-msg="Remove order <?= h($o['order_no']) ?> permanently?" style="display:inline"><input type="hidden" name="do" value="order_delete"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Remove</button></form>
       </td></tr>
     <?php endforeach; ?></table></div></div></form>
-    <script>function bulkUpd(){var c=document.querySelectorAll('.bulk-check:checked').length;var cnt=document.getElementById('bulkSelCount');var btn=document.getElementById('bulkRemoveBtn');var all=document.getElementById('bulkAll');if(cnt)cnt.textContent=c+' selected';if(btn)btn.disabled=!c;if(all){var t=document.querySelectorAll('.bulk-check').length;all.checked=t>0&&c===t;}}bulkUpd();</script>
+    <script src="orders-bulk.js" defer></script>
   <?php endif; ?>
 
   <?php if ($tab === 'pages'): ?>
