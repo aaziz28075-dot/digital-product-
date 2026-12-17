@@ -49,7 +49,7 @@ if ($action === 'methods') {
         if ((setting('upi_enabled', '1') ?? '1') === '1' && (setting('upi_id', '') ?: '') !== '') $out[] = ['id' => 'upi', 'label' => 'UPI (personal)'];
         if ((setting('razorpay_enabled', '1') ?? '1') === '1' && (setting('razorpay_key_id', '') ?: '') !== '') $out[] = ['id' => 'razorpay', 'label' => 'Razorpay (card / UPI / netbanking)'];
     } elseif ($region === 'INTL') {
-        if ((setting('paypal_enabled', '1') ?? '1') === '1' && (setting('paypal_client_id', '') ?: '') !== '') $out[] = ['id' => 'paypal', 'label' => 'PayPal (USD)'];
+        if ((setting('paypal_enabled', '1') ?? '1') === '1' && (setting('paypal_client_id', '') ?: '') !== '' && paypal_ready_live() === null) $out[] = ['id' => 'paypal', 'label' => 'PayPal (USD)'];
     } else { json_out(['error' => 'region'], 422); }
     json_out($out);
 }
@@ -106,7 +106,8 @@ if ($action === 'order') {
 
     if ($method === 'upi' && (((setting('upi_enabled', '1') ?? '1') !== '1') || (setting('upi_id', '') ?: '') === '')) json_out(['error' => 'method_unavailable'], 422);
     if ($method === 'razorpay' && (((setting('razorpay_enabled', '1') ?? '1') !== '1') || (setting('razorpay_key_id', '') ?: '') === '' || (setting('razorpay_key_secret', '') ?: '') === '')) json_out(['error' => 'method_unavailable'], 422);
-    if ($method === 'paypal' && (((setting('paypal_enabled', '1') ?? '1') !== '1') || (setting('paypal_client_id', '') ?: '') === '')) json_out(['error' => 'method_unavailable'], 422);
+    if ($method === 'razorpay' && razorpay_ready_live() !== null) json_out(['error' => razorpay_ready_live()], 422);
+    if ($method === 'paypal' && (((setting('paypal_enabled', '1') ?? '1') !== '1') || (setting('paypal_client_id', '') ?: '') === '' || paypal_ready_live() !== null)) json_out(['error' => 'method_unavailable'], 422);
 
     $orderNo = 'LRN' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
     $access = bin2hex(random_bytes(24));

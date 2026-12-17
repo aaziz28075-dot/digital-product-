@@ -351,6 +351,29 @@ function curl_json(string $method, string $url, $body = null, array $headers = [
     $j = is_string($raw) ? json_decode($raw, true) : null;
     return ['code' => $code, 'json' => is_array($j) ? $j : [], 'raw' => is_string($raw) ? $raw : ''];
 }
+function pay_looks_like_url(string $v): bool {
+    $v = trim($v);
+    return $v !== '' && (strpos($v, '://') !== false || strpos($v, '/') !== false || preg_match('/\s/', $v) === 1);
+}
+function paypal_ready_live(): ?string {
+    if ((setting('pay_mode', 'test') ?? 'test') !== 'live') return null;
+    $id = trim((string)setting('paypal_client_id', ''));
+    $sec = trim((string)setting('paypal_client_secret', ''));
+    if ($id === '' || $sec === '') return 'paypal_not_configured';
+    if (pay_looks_like_url($id) || pay_looks_like_url($sec)) return 'paypal_credentials_look_invalid';
+    return null;
+}
+function razorpay_ready_live(): ?string {
+    if ((setting('pay_mode', 'test') ?? 'test') !== 'live') return null;
+    $kid = trim((string)setting('razorpay_key_id', ''));
+    $ksec = trim((string)setting('razorpay_key_secret', ''));
+    if ($kid === '' || $ksec === '') return 'razorpay_not_configured';
+    if (strpos($kid, 'rzp_test_') === 0) return 'razorpay_test_key_in_live_mode';
+    if (strpos($kid, 'rzp_live_') !== 0) return 'razorpay_key_invalid';
+    if (pay_looks_like_url($ksec)) return 'razorpay_secret_looks_like_url';
+    if (strlen($ksec) < 16) return 'razorpay_secret_too_short';
+    return null;
+}
 function paypal_base(): string { return (setting('pay_mode', 'test') === 'live') ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com'; }
 function paypal_access_token(): ?string {
     $id = setting('paypal_client_id', ''); $sec = setting('paypal_client_secret', '');

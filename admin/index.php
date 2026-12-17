@@ -166,9 +166,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_setting('smtp_port', $get('smtp_port') ?: '465');
         set_setting('smtp_user', $get('smtp_user'));
         set_setting('smtp_secure', $get('smtp_secure') === 'tls' ? 'tls' : 'ssl');
+        $badSecret = [];
+        foreach (['razorpay_key_id', 'razorpay_key_secret', 'razorpay_webhook_secret', 'paypal_client_id', 'paypal_client_secret', 'paypal_webhook_id'] as $k) {
+            $v = $get($k);
+            if ($v !== '' && pay_looks_like_url($v)) $badSecret[] = $k;
+        }
+        if ($badSecret) {
+            flash('Not saved secrets: ' . implode(', ', $badSecret) . ' looks like a URL, not a secret. Paste only the secret value (no https:// address). Other settings were saved.');
+        }
         foreach (['razorpay_key_id', 'razorpay_key_secret', 'razorpay_webhook_secret', 'paypal_client_id', 'paypal_client_secret', 'paypal_webhook_id', 'smtp_pass'] as $k) {
             $v = $get($k);
-            if ($v !== '') set_setting($k, $v);
+            if ($v !== '' && !in_array($k, $badSecret, true)) set_setting($k, $v);
         }
         $qr = !empty($_FILES['qr']) && ($_FILES['qr']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK ? store_image_upload($_FILES['qr'], 'media') : null;
         if ($qr) set_setting('upi_qr_path', $qr);
@@ -391,12 +399,12 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <label>Key ID<input name="razorpay_key_id" placeholder="<?= h($S['razorpay_key_id'] ?? '') ? 'saved' : 'rzp_test_...' ?>"></label>
       <label>Key Secret<input type="password" name="razorpay_key_secret" placeholder="<?= !empty($S['razorpay_key_secret']) ? 'saved' : '' ?>"></label>
       <label>Webhook secret<input type="password" name="razorpay_webhook_secret" placeholder="<?= !empty($S['razorpay_webhook_secret']) ? 'saved' : '' ?>"></label>
-      <p class="small">Webhook URL: <?= h(site_base()) ?>/api.php?action=webhook-razorpay (event: payment.captured)</p></div>
+      <p class="small">Webhook URL: <?= h(site_base()) ?>/api.php?action=webhook-razorpay (event: payment.captured). Secret only — do NOT paste the webhook URL here.</p><?php if (pay_looks_like_url((string)($S['razorpay_webhook_secret'] ?? ''))) echo '<p class="small" style="color:#a33"><strong>Warning:</strong> the saved webhook secret looks like a URL. Replace it with the actual webhook secret from Razorpay Dashboard.</p>'; ?><?php if (($S['pay_mode'] ?? '') === 'live' && (razorpay_ready_live() !== null)) echo '<p class="small" style="color:#a33"><strong>Razorpay live check:</strong> ' . h(razorpay_ready_live()) . '</p>'; ?></div>
     <div class="card"><h2>PayPal keys <span class="small">(leave blank to keep saved)</span></h2>
       <label>Client ID<input name="paypal_client_id" placeholder="<?= !empty($S['paypal_client_id']) ? 'saved' : '' ?>"></label>
       <label>Client Secret<input type="password" name="paypal_client_secret" placeholder="<?= !empty($S['paypal_client_secret']) ? 'saved' : '' ?>"></label>
       <label>Webhook ID<input name="paypal_webhook_id" placeholder="<?= !empty($S['paypal_webhook_id']) ? 'saved' : '' ?>"></label>
-      <p class="small">Webhook URL: <?= h(site_base()) ?>/api.php?action=webhook-paypal (event: PAYMENT.CAPTURE.COMPLETED)</p></div>
+      <p class="small">Webhook URL: <?= h(site_base()) ?>/api.php?action=webhook-paypal (event: PAYMENT.CAPTURE.COMPLETED). Webhook ID only — do NOT paste the URL here.</p><?php if (pay_looks_like_url((string)($S['paypal_webhook_id'] ?? ''))) echo '<p class="small" style="color:#a33"><strong>Warning:</strong> the saved webhook ID looks like a URL. Replace it with the actual Webhook ID from your PayPal app.</p>'; ?><?php if (($S['pay_mode'] ?? '') === 'live' && (paypal_ready_live() !== null)) echo '<p class="small" style="color:#a33"><strong>PayPal:</strong> ' . h(paypal_ready_live()) . ' (sandbox credentials do not work in live mode)</p>'; ?></div>
     <div class="card"><h2>Download &amp; security</h2>
       <label>Link valid days<input name="dl_days" type="number" value="<?= h($S['dl_days'] ?? '7') ?>"></label>
       <label>Max downloads<input name="dl_limit" type="number" value="<?= h($S['dl_limit'] ?? '5') ?>"></label>
