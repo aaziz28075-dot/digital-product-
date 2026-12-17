@@ -33,14 +33,14 @@
         inp.type = 'hidden'; inp.name = 'order_ids[]'; inp.value = x.value;
         bf.appendChild(inp);
       });
-      if (!window.confirm('Remove ' + c + ' selected order(s)? This permanently deletes them from the list. Continue?')) {
+      if (!window.confirm('Archive ' + c + ' selected order(s)? Paid orders will be kept. Archived orders move to the Archived list. Continue?')) {
         ev.preventDefault();
       }
     });
   }
   document.querySelectorAll('.confirm-remove').forEach(function (f) {
     f.addEventListener('submit', function (ev) {
-      if (!window.confirm(f.getAttribute('data-msg') || 'Remove this order permanently?')) {
+      if (!window.confirm(f.getAttribute('data-msg') || 'Archive this order?')) {
         ev.preventDefault();
       }
     });

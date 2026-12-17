@@ -201,11 +201,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare("UPDATE admins SET pass_hash=? WHERE id=?")->execute([password_hash($new, PASSWORD_BCRYPT, ['cost' => 12]), (int)$_SESSION['admin_id']]);
         flash('Password changed.'); ahead('tab=settings');
     }
-    if ($do === 'orders_bulk_remove') {
+    if ($do === 'orders_bulk_remove' || $do === 'orders_bulk_archive' || $do === 'order_archive' || $do === 'order_unarchive') {
+        $isArchive = ($do === 'orders_bulk_archive');
         $rawIds = $_POST['order_ids'] ?? [];
         if (!is_array($rawIds)) $rawIds = [];
         $ids = [];
         foreach ($rawIds as $v) { $iv = (int)$v; if ($iv > 0) $ids[$iv] = $iv; }
+        if ($do === 'order_archive' || $do === 'order_unarchive') {
+            $one = (int)($_POST['id'] ?? 0);
+            if ($one > 0) $ids = [$one];
+        }
         $ids = array_values($ids);
         if (!$ids) { flash('No orders selected. Tick the checkbox beside each order first.'); ahead('tab=orders'); }
         $ph = implode(',', array_fill(0, count($ids), '?'));
@@ -213,16 +218,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $st->execute($ids); $sel = $st->fetchAll();
         $foundIds = array_map(fn($r) => (int)$r['id'], $sel);
         if (!$foundIds) { flash('Orders not found.'); ahead('tab=orders'); }
-        $ph2 = implode(',', array_fill(0, count($foundIds), '?'));
-        $pdo->prepare("DELETE FROM orders WHERE id IN ($ph2)")->execute($foundIds);
-        flash(count($foundIds) . ' order(s) removed (' . implode(', ', array_map(fn($r) => $r['order_no'], $sel)) . ').');
-        ahead('tab=orders');
-    }
-    if ($do === 'order_delete') {
-        $id = (int)($_POST['id'] ?? 0);
-        $st = $pdo->prepare("SELECT order_no FROM orders WHERE id=?"); $st->execute([$id]); $ono = $st->fetchColumn();
-        if ($ono) $pdo->prepare("DELETE FROM orders WHERE id=?")->execute([$id]);
-        flash($ono ? 'Order ' . $ono . ' removed.' : 'Order not found.');
+        if ($do === 'order_unarchive') {
+            $ph2 = implode(',', array_fill(0, count($foundIds), '?'));
+            $pdo->prepare("UPDATE orders SET archived=0 WHERE id IN ($ph2)")->execute($foundIds);
+            flash(count($foundIds) . ' order(s) restored from archive (' . implode(', ', array_map(fn($r) => $r['order_no'], $sel)) . ').');
+            ahead('tab=orders&archived=1');
+        }
+        if ($do === 'order_archive') {
+            $st1 = $pdo->prepare("UPDATE orders SET archived=1 WHERE id=? AND status<>'paid'");
+            $st1->execute([$foundIds[0]]);
+            if ($st1->rowCount() === 0) { flash('Cannot archive a paid order (revenue/download record must stay).'); ahead('tab=orders'); }
+            flash('Order ' . $sel[0]['order_no'] . ' archived.');
+            ahead('tab=orders');
+        }
+        $paidSel = array_values(array_filter($sel, fn($r) => ($r['status'] ?? '') === 'paid'));
+        $nonPaidIds = array_values(array_filter($foundIds, function ($id) use ($sel) {
+            foreach ($sel as $r) { if ((int)$r['id'] === $id) return ($r['status'] ?? '') !== 'paid'; }
+            return false;
+        }));
+        $ph2 = implode(',', array_fill(0, count($nonPaidIds), '?'));
+        if ($nonPaidIds) $pdo->prepare("UPDATE orders SET archived=1 WHERE id IN ($ph2)")->execute($nonPaidIds);
+        $msg = count($nonPaidIds) . ' order(s) archived (' . implode(', ', array_map(fn($r) => $r['order_no'], array_values(array_filter($sel, fn($r) => ($r['status'] ?? '') !== 'paid')))) . ').';
+        if ($paidSel) $msg .= ' ' . count($paidSel) . ' paid order(s) kept (cannot archive paid orders): ' . implode(', ', array_map(fn($r) => $r['order_no'], $paidSel)) . '.';
+        flash($msg);
         ahead('tab=orders');
     }
     if ($do === 'order_approve' || $do === 'order_reject' || $do === 'order_resend') {
@@ -302,7 +320,7 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <div class="card">Pending UPI<div class="big"><?= (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE status='utr_pending'")->fetchColumn() ?></div><a href="?tab=orders&status=utr_pending">Review</a></div>
     </div>
     <div class="card"><h2>Recent orders</h2><table><tr><th>Order</th><th>Buyer</th><th>Product</th><th>Amount</th><th>Status</th><th>Date</th></tr>
-    <?php foreach ($pdo->query("SELECT * FROM orders ORDER BY id DESC LIMIT 8") as $o): ?>
+    <?php foreach ($pdo->query("SELECT * FROM orders WHERE archived=0 ORDER BY id DESC LIMIT 8") as $o): ?>
       <tr><td><?= h($o['order_no']) ?></td><td><?= h($o['buyer_name']) ?><br><span class="small"><?= h($o['buyer_email']) ?></span></td><td><?= h($o['product_name']) ?></td><td><?= h($o['amount'] . ' ' . $o['currency']) ?></td><td><span class="pill"><?= h($o['status']) ?></span></td><td><?= h($o['created_at']) ?></td></tr>
     <?php endforeach; ?></table></div>
   <?php endif; ?>
@@ -336,6 +354,8 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
   <?php if ($tab === 'orders'): ?>
     <?php $q = trim((string)($_GET['q'] ?? '')); $fst = (string)($_GET['status'] ?? ''); $fm = (string)($_GET['method'] ?? '');
       $where = []; $args = [];
+      $showArchived = (($_GET['archived'] ?? '') === '1');
+      $where[] = $showArchived ? 'archived=1' : 'archived=0';
       if ($q !== '') { $like = '%' . str_replace(['%', '_'], '', $q) . '%'; $where[] = "(buyer_name LIKE ? OR buyer_email LIKE ? OR buyer_phone LIKE ? OR order_no LIKE ? OR COALESCE(utr,'') LIKE ?)"; $args = [$like, $like, $like, $like, $like]; }
       if ($fst !== '' && in_array($fst, ['created', 'awaiting_utr', 'utr_pending', 'paid', 'rejected', 'failed', 'expired'], true)) { $where[] = "status=?"; $args[] = $fst; }
       if ($fm !== '' && in_array($fm, ['upi', 'razorpay', 'paypal'], true)) { $where[] = "method=?"; $args[] = $fm; }
@@ -347,10 +367,10 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
     <div><label>Status<select name="status"><option value="">All</option><?php foreach (['created', 'awaiting_utr', 'utr_pending', 'paid', 'rejected', 'failed'] as $s): ?><option <?= $fst === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label>
     <label>Method<select name="method"><option value="">All</option><?php foreach (['upi', 'razorpay', 'paypal'] as $s): ?><option <?= $fm === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label></div></div>
     <button class="btn">Filter</button></form></div>
-    <form method="post" id="bulkRemoveForm" action="?tab=orders"><input type="hidden" name="do" value="orders_bulk_remove"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span class="small" id="bulkSelCount">0 selected</span><button class="btn btn-danger" type="submit" style="color:#fff" id="bulkRemoveBtn" disabled>Remove selected</button></div>
+    <form method="post" id="bulkRemoveForm" action="?tab=orders"><input type="hidden" name="do" value="orders_bulk_archive"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span class="small" id="bulkSelCount">0 selected</span><button class="btn btn-danger" type="submit" style="color:#fff" id="bulkRemoveBtn" disabled>Archive selected</button></div>
     </form>
-    <div class="card"><div style="overflow-x:auto"><table><tr><th><input type="checkbox" id="bulkAll" aria-label="Select all orders" style="width:auto"></th><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
+    <div class="card"><div style="margin-bottom:10px"><a href="?tab=orders" class="btn btn2">Current orders</a> <a href="?tab=orders&archived=1" class="btn btn2">Archived</a> <span class="small">Paid orders cannot be archived.</span></div><div style="overflow-x:auto"><table><tr><th><input type="checkbox" id="bulkAll" aria-label="Select all orders" style="width:auto"></th><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
     <?php foreach ($st as $o): ?>
       <tr><td><input type="checkbox" class="bulk-check" name="order_ids[]" value="<?= (int)$o['id'] ?>" aria-label="Select order <?= h($o['order_no']) ?>" style="width:auto"></td><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
       <td><?= h($o['buyer_name']) ?><br><?= h($o['buyer_email']) ?><br><?= h($o['buyer_phone']) ?></td>
@@ -365,7 +385,7 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <?php if ($o['status'] === 'paid'): ?>
         <form method="post" style="display:inline"><input type="hidden" name="do" value="order_resend"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2">Resend link</button></form>
       <?php endif; ?>
-        <form method="post" class="confirm-remove" data-msg="Remove order <?= h($o['order_no']) ?> permanently?" style="display:inline"><input type="hidden" name="do" value="order_delete"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Remove</button></form>
+        <?php if (($o['status'] ?? '') === 'paid'): ?><span class="small">Paid · kept</span><?php elseif (!empty($o['archived'])): ?><form method="post" style="display:inline"><input type="hidden" name="do" value="order_unarchive"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2">Restore</button></form><?php else: ?><form method="post" class="confirm-remove" data-msg="Archive order <?= h($o['order_no']) ?>? It will move to Archived (paid orders cannot be archived)." style="display:inline"><input type="hidden" name="do" value="order_archive"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Archive</button></form><?php endif; ?>
       </td></tr>
     <?php endforeach; ?></table></div></div>
     <script src="orders-bulk.js" defer></script>
@@ -397,12 +417,12 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <?php if (!empty($S['upi_qr_path'])) echo '<p class="small">QR uploaded: ' . h(basename($S['upi_qr_path'])) . '</p>'; ?></div>
     <div class="card"><h2>Razorpay keys <span class="small">(leave blank to keep saved)</span></h2>
       <label>Key ID<input name="razorpay_key_id" placeholder="<?= h($S['razorpay_key_id'] ?? '') ? 'saved' : 'rzp_test_...' ?>"></label>
-      <label>Key Secret<input type="password" name="razorpay_key_secret" placeholder="<?= !empty($S['razorpay_key_secret']) ? 'saved' : '' ?>"></label>
-      <label>Webhook secret<input type="password" name="razorpay_webhook_secret" placeholder="<?= !empty($S['razorpay_webhook_secret']) ? 'saved' : '' ?>"></label>
+      <label>Key Secret<input type="password" name="razorpay_key_secret" autocomplete="new-password" placeholder="<?= !empty($S['razorpay_key_secret']) ? 'saved' : '' ?>"></label>
+      <label>Webhook secret<input type="password" name="razorpay_webhook_secret" autocomplete="new-password" placeholder="<?= !empty($S['razorpay_webhook_secret']) ? 'saved' : '' ?>"></label>
       <p class="small">Webhook URL: <?= h(site_base()) ?>/api.php?action=webhook-razorpay (event: payment.captured). Secret only — do NOT paste the webhook URL here.</p><?php if (pay_looks_like_url((string)($S['razorpay_webhook_secret'] ?? ''))) echo '<p class="small" style="color:#a33"><strong>Warning:</strong> the saved webhook secret looks like a URL. Replace it with the actual webhook secret from Razorpay Dashboard.</p>'; ?><?php if (($S['pay_mode'] ?? '') === 'live' && (razorpay_ready_live() !== null)) echo '<p class="small" style="color:#a33"><strong>Razorpay live check:</strong> ' . h(razorpay_ready_live()) . '</p>'; ?></div>
     <div class="card"><h2>PayPal keys <span class="small">(leave blank to keep saved)</span></h2>
       <label>Client ID<input name="paypal_client_id" placeholder="<?= !empty($S['paypal_client_id']) ? 'saved' : '' ?>"></label>
-      <label>Client Secret<input type="password" name="paypal_client_secret" placeholder="<?= !empty($S['paypal_client_secret']) ? 'saved' : '' ?>"></label>
+      <label>Client Secret<input type="password" name="paypal_client_secret" autocomplete="new-password" placeholder="<?= !empty($S['paypal_client_secret']) ? 'saved' : '' ?>"></label>
       <label>Webhook ID<input name="paypal_webhook_id" placeholder="<?= !empty($S['paypal_webhook_id']) ? 'saved' : '' ?>"></label>
       <p class="small">Webhook URL: <?= h(site_base()) ?>/api.php?action=webhook-paypal (event: PAYMENT.CAPTURE.COMPLETED). Webhook ID only — do NOT paste the URL here.</p><?php if (pay_looks_like_url((string)($S['paypal_webhook_id'] ?? ''))) echo '<p class="small" style="color:#a33"><strong>Warning:</strong> the saved webhook ID looks like a URL. Replace it with the actual Webhook ID from your PayPal app.</p>'; ?><?php if (($S['pay_mode'] ?? '') === 'live' && (paypal_ready_live() !== null)) echo '<p class="small" style="color:#a33"><strong>PayPal:</strong> ' . h(paypal_ready_live()) . ' (sandbox credentials do not work in live mode)</p>'; ?></div>
     <div class="card"><h2>Download &amp; security</h2>
@@ -417,7 +437,7 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <label>SMTP user<input name="smtp_user" value="<?= h($S['smtp_user'] ?? '') ?>"></label></div>
       <div><label>Port<input name="smtp_port" value="<?= h($S['smtp_port'] ?? '465') ?>"></label>
       <label>Security<select name="smtp_secure"><option value="ssl" <?= ($S['smtp_secure'] ?? 'ssl') === 'ssl' ? 'selected' : '' ?>>SSL (465)</option><option value="tls" <?= ($S['smtp_secure'] ?? '') === 'tls' ? 'selected' : '' ?>>STARTTLS (587)</option></select></label>
-      <label>SMTP password<input type="password" name="smtp_pass" placeholder="<?= !empty($S['smtp_pass']) ? 'saved' : '' ?>"></label></div></div></div>
+      <label>SMTP password<input type="password" name="smtp_pass" autocomplete="new-password" placeholder="<?= !empty($S['smtp_pass']) ? 'saved' : '' ?>"></label></div></div></div>
     <button class="btn">Save settings</button></form>
     <div class="card"><h2>Change admin password</h2>
     <form method="post"><input type="hidden" name="do" value="admin_password"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">

@@ -113,6 +113,8 @@ function ensure_schema(PDO $pdo): void {
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         paid_at DATETIME NULL,
         INDEX orders_status_idx (status), INDEX orders_created_idx (created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    try { $pdo->exec("ALTER TABLE orders ADD COLUMN archived TINYINT NOT NULL DEFAULT 0"); } catch (Throwable $e) { }
+    try { $pdo->exec("CREATE INDEX orders_archived_idx ON orders (archived)"); } catch (Throwable $e) { }
     $pdo->exec("CREATE TABLE IF NOT EXISTS notify_emails (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         product_id BIGINT UNSIGNED NOT NULL, email VARCHAR(191) NOT NULL,
