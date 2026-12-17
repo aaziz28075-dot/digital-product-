@@ -193,6 +193,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare("UPDATE admins SET pass_hash=? WHERE id=?")->execute([password_hash($new, PASSWORD_BCRYPT, ['cost' => 12]), (int)$_SESSION['admin_id']]);
         flash('Password changed.'); ahead('tab=settings');
     }
+    if ($do === 'orders_bulk_remove') {
+        $rawIds = $_POST['order_ids'] ?? [];
+        if (!is_array($rawIds)) $rawIds = [];
+        $ids = [];
+        foreach ($rawIds as $v) { $iv = (int)$v; if ($iv > 0) $ids[$iv] = $iv; }
+        $ids = array_values($ids);
+        if (!$ids) { flash('No orders selected. Tick the checkbox beside each order first.'); ahead('tab=orders'); }
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $st = $pdo->prepare("SELECT id,order_no,status FROM orders WHERE id IN ($ph)");
+        $st->execute($ids); $sel = $st->fetchAll();
+        $foundIds = array_map(fn($r) => (int)$r['id'], $sel);
+        if (!$foundIds) { flash('Orders not found.'); ahead('tab=orders'); }
+        $ph2 = implode(',', array_fill(0, count($foundIds), '?'));
+        $pdo->prepare("DELETE FROM orders WHERE id IN ($ph2)")->execute($foundIds);
+        flash(count($foundIds) . ' order(s) removed (' . implode(', ', array_map(fn($r) => $r['order_no'], $sel)) . ').');
+        ahead('tab=orders');
+    }
+    if ($do === 'order_delete') {
+        $id = (int)($_POST['id'] ?? 0);
+        $st = $pdo->prepare("SELECT order_no FROM orders WHERE id=?"); $st->execute([$id]); $ono = $st->fetchColumn();
+        if ($ono) $pdo->prepare("DELETE FROM orders WHERE id=?")->execute([$id]);
+        flash($ono ? 'Order ' . $ono . ' removed.' : 'Order not found.');
+        ahead('tab=orders');
+    }
     if ($do === 'order_approve' || $do === 'order_reject' || $do === 'order_resend') {
         $id = (int)($_POST['id'] ?? 0);
         $st = $pdo->prepare("SELECT * FROM orders WHERE id=?"); $st->execute([$id]); $o = $st->fetch();
@@ -315,9 +339,11 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
     <div><label>Status<select name="status"><option value="">All</option><?php foreach (['created', 'awaiting_utr', 'utr_pending', 'paid', 'rejected', 'failed'] as $s): ?><option <?= $fst === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label>
     <label>Method<select name="method"><option value="">All</option><?php foreach (['upi', 'razorpay', 'paypal'] as $s): ?><option <?= $fm === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label></div></div>
     <button class="btn">Filter</button></form></div>
-    <div class="card"><div style="overflow-x:auto"><table><tr><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
+    <form method="post" id="bulkRemoveForm" onsubmit="return confirm('Remove the selected order(s)? This permanently deletes them from the list. Continue?')"><input type="hidden" name="do" value="orders_bulk_remove"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span class="small" id="bulkSelCount">0 selected</span><button class="btn btn-danger" type="submit" style="color:#fff" id="bulkRemoveBtn" disabled>Remove selected</button></div>
+    <div class="card"><div style="overflow-x:auto"><table><tr><th><input type="checkbox" id="bulkAll" aria-label="Select all orders" style="width:auto"></th><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
     <?php foreach ($st as $o): ?>
-      <tr><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
+      <tr><td><input type="checkbox" class="bulk-check" name="order_ids[]" value="<?= (int)$o['id'] ?>" aria-label="Select order <?= h($o['order_no']) ?>" style="width:auto"></td><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
       <td><?= h($o['buyer_name']) ?><br><?= h($o['buyer_email']) ?><br><?= h($o['buyer_phone']) ?></td>
       <td><?= h($o['product_name']) ?><br><strong><?= h($o['amount'] . ' ' . $o['currency']) ?></strong> (<?= h($o['region']) ?>)</td>
       <td><?= h($o['method']) ?><br><span class="small"><?= h($o['utr'] ?: ($o['gateway_payment_id'] ?: ($o['gateway_order_id'] ?: ''))) ?></span><?php if (!empty($o['shot_path'])) echo '<br><a target="_blank" href="../media.php?type=shot&id=' . (int)$o['id'] . '">Screenshot</a>'; ?></td>
@@ -330,8 +356,10 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <?php if ($o['status'] === 'paid'): ?>
         <form method="post" style="display:inline"><input type="hidden" name="do" value="order_resend"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2">Resend link</button></form>
       <?php endif; ?>
+        <form method="post" style="display:inline" onsubmit="return confirm('Remove order <?= h($o['order_no']) ?> permanently?')"><input type="hidden" name="do" value="order_delete"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Remove</button></form>
       </td></tr>
-    <?php endforeach; ?></table></div></div>
+    <?php endforeach; ?></table></div></div></form>
+    <script>(function(){var all=document.getElementById('bulkAll'),btn=document.getElementById('bulkRemoveBtn'),cnt=document.getElementById('bulkSelCount');function upd(){var c=document.querySelectorAll('.bulk-check:checked').length;if(cnt)cnt.textContent=c+' selected';if(btn)btn.disabled=!c;if(all){var t=document.querySelectorAll('.bulk-check').length;all.checked=t>0&&c===t;}}if(all)all.addEventListener('change',function(){document.querySelectorAll('.bulk-check').forEach(function(x){x.checked=all.checked;});upd();});document.querySelectorAll('.bulk-check').forEach(function(x){x.addEventListener('change',upd);});upd();})();</script>
   <?php endif; ?>
 
   <?php if ($tab === 'pages'): ?>
