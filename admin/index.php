@@ -339,8 +339,9 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
     <div><label>Status<select name="status"><option value="">All</option><?php foreach (['created', 'awaiting_utr', 'utr_pending', 'paid', 'rejected', 'failed'] as $s): ?><option <?= $fst === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label>
     <label>Method<select name="method"><option value="">All</option><?php foreach (['upi', 'razorpay', 'paypal'] as $s): ?><option <?= $fm === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></label></div></div>
     <button class="btn">Filter</button></form></div>
-    <form method="post" id="bulkRemoveForm"><input type="hidden" name="do" value="orders_bulk_remove"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
+    <form method="post" id="bulkRemoveForm" action="?tab=orders"><input type="hidden" name="do" value="orders_bulk_remove"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span class="small" id="bulkSelCount">0 selected</span><button class="btn btn-danger" type="submit" style="color:#fff" id="bulkRemoveBtn" disabled>Remove selected</button></div>
+    </form>
     <div class="card"><div style="overflow-x:auto"><table><tr><th><input type="checkbox" id="bulkAll" aria-label="Select all orders" style="width:auto"></th><th>Order / Date</th><th>Buyer</th><th>Product / Amount</th><th>Method / Txn</th><th>Status</th><th>Actions</th></tr>
     <?php foreach ($st as $o): ?>
       <tr><td><input type="checkbox" class="bulk-check" name="order_ids[]" value="<?= (int)$o['id'] ?>" aria-label="Select order <?= h($o['order_no']) ?>" style="width:auto"></td><td><strong><?= h($o['order_no']) ?></strong><br><span class="small"><?= h($o['created_at']) ?></span></td>
@@ -358,7 +359,7 @@ nav a{margin-right:14px;font-weight:700;color:#5b3df5;text-decoration:none}
       <?php endif; ?>
         <form method="post" class="confirm-remove" data-msg="Remove order <?= h($o['order_no']) ?> permanently?" style="display:inline"><input type="hidden" name="do" value="order_delete"><input type="hidden" name="csrf" value="<?= h(admin_token()) ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><button class="btn btn2 btn-danger" style="color:#fff">Remove</button></form>
       </td></tr>
-    <?php endforeach; ?></table></div></div></form>
+    <?php endforeach; ?></table></div></div>
     <script src="orders-bulk.js" defer></script>
   <?php endif; ?>
 

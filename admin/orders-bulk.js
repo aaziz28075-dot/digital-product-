@@ -26,6 +26,13 @@
     bf.addEventListener('submit', function (ev) {
       var c = document.querySelectorAll('.bulk-check:checked').length;
       if (!c) { ev.preventDefault(); return; }
+      // collect selected ids into the (separate) bulk form before submitting
+      bf.querySelectorAll('input[name="order_ids[]"]').forEach(function (n) { n.remove(); });
+      document.querySelectorAll('.bulk-check:checked').forEach(function (x) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden'; inp.name = 'order_ids[]'; inp.value = x.value;
+        bf.appendChild(inp);
+      });
       if (!window.confirm('Remove ' + c + ' selected order(s)? This permanently deletes them from the list. Continue?')) {
         ev.preventDefault();
       }
